@@ -4,13 +4,13 @@ Backend for the self service access portal: catalogues, requests, two-level appr
 automatic provisioning, a tamper-evident audit log and notifications. Open Policy Agent (OPA)
 decides who may do what, so rules live in policy files and data, not in Java.
 
-Java 21, Spring Boot 3.3, PostgreSQL 16, OPA 0.70. Maven multi-module.
+Java 21, Spring Boot 3.3, H2 in-memory, OPA 1.22.4. Maven multi-module.
 
 ## Services
 
-| Service | Port | What it does |
+| Service | Internal port | What it does |
 | --- | --- | --- |
-| `gateway` | 8080 | Only entry point. Checks the SSO token, sets `X-User`, routes to the services, blocks `/internal` |
+| `gateway` | 8090 on host (`8080` in Compose) | Only entry point. Checks the SSO token, sets `X-User`, routes to the services, blocks `/internal` |
 | `catalog-service` | 8081 | Catalogues, capability cards and options, Service details (services provided, tools and resources) |
 | `request-service` | 8082 | Requests, approval chain (L1, L2), delegation, cancel, escalation, hands approved requests to provisioning |
 | `provisioning-service` | 8083 | Gives and removes access through connectors, expiry job, publishes approved OPA changes |
@@ -27,58 +27,102 @@ Browser ──> gateway ──> catalog / request / provisioning / audit / notif
                                                every step ──> audit + notification
 ```
 
-## Run it
+## Run the backend
 
 You need Docker.
 
 ```
-docker compose up --build
+docker compose up --build -d
 ```
 
-Then open `requests.http` in VS Code (REST Client) or IntelliJ and send the calls in order.
-In local mode there is no SSO. You say who you are with the `X-User` header. The sample people
-(`app_engg_member_1`, `sol_engg_lead`, `manpreet`, `amit`, `super_admin_1`) come from `opa/data.json`.
+Compose starts OPA, the gateway and the backend services. The gateway is available at
+http://localhost:8090.
 
-Without Docker: start OPA (`opa run --server opa/`), then run each service with
-`mvn -pl services/<name> -am spring-boot:run`. Without the `docker` profile each service uses an in-memory H2 database.
+The Compose stack uses one H2 in-memory database per service. Requests, notifications and audit
+events are cleared when the corresponding service restarts. The gateway is bound to localhost on
+port 8090 rather than 8080 to avoid conflicts with common local development servers. OPA and the
+individual services remain on the private Compose network.
+
+### Inspect H2 databases (local development only)
+
+The H2 web console is disabled by default. To enable it for local inspection, apply the optional
+overlay. It enables H2's `web-allow-others` setting because Docker-forwarded browser traffic is
+treated as remote by H2, while each published service port remains bound to localhost only:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.h2-console.yml up --build -d
+```
+
+This recreates the services, so their in-memory databases are reset. Open the console for the
+service you want to inspect:
+
+| Service | Console URL | JDBC URL |
+| --- | --- | --- |
+| Catalogue | http://127.0.0.1:18081/h2-console | `jdbc:h2:mem:catalog;DB_CLOSE_DELAY=-1` |
+| Requests | http://127.0.0.1:18082/h2-console | `jdbc:h2:mem:requests;DB_CLOSE_DELAY=-1` |
+| Provisioning | http://127.0.0.1:18083/h2-console | `jdbc:h2:mem:provisioning;DB_CLOSE_DELAY=-1` |
+| Audit | http://127.0.0.1:18084/h2-console | `jdbc:h2:mem:audit;DB_CLOSE_DELAY=-1` |
+| Notifications | http://127.0.0.1:18085/h2-console | `jdbc:h2:mem:notification;DB_CLOSE_DELAY=-1` |
+
+Use user `sa` and leave the password blank. Useful schema queries:
+
+The H2 login page may prefill `jdbc:h2:~/test`. Replace it with the service-specific JDBC URL
+from the table above. Leaving the default makes H2 look for a file database under the container's
+home directory (`/home/app/test`) instead of connecting to the portal's in-memory database.
+
+```sql
+SELECT TABLE_NAME
+FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA = 'PUBLIC'
+ORDER BY TABLE_NAME;
+
+SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'PUBLIC'
+ORDER BY TABLE_NAME, ORDINAL_POSITION;
+```
+
+When finished, return to the normal Compose configuration:
+
+```
+docker compose -f docker-compose.yml up -d
+```
+
+Do not expose the H2 console beyond localhost or enable it in a shared/production environment.
+
+The backend's local mode has no SSO. The standalone React UI sends its selected sample identity as
+`X-User`; this mode is for local development only and is not suitable for a shared or production
+deployment. The App Engg sample employees are Shraddha (`shraddha`), Aman (`aman`), Deepesh
+(`deepesh`) and Shreya (`shreya`). Their L1/L2 approvers and the other sample identities come
+from `opa/data.json`.
+
+Without Docker, start OPA (`opa run --server --addr=0.0.0.0:8181 opa/`) and each Spring Boot
+service in its own terminal with `mvn -pl services/<name> -am spring-boot:run`. The default
+Spring profile uses an in-memory H2 database. Set the gateway's `server.port` to `8090` so it
+does not conflict with applications already using `8080`.
 
 ## Frontend
 
-React + TypeScript (Vite) in `frontend/`. With `docker compose up --build` it runs on
-http://localhost:3000. nginx serves the app and forwards `/api` to the gateway, so the browser talks to one origin.
-
-To work on it with hot reload, start the backend, then:
+The React + TypeScript UI is a separate sibling project in `../self-service-portal-ui/`. The
+backend repository's existing `frontend/` directory is not used by Compose.
 
 ```
-cd frontend
-npm install
-npm run dev          # http://localhost:5173, /api goes to http://localhost:8080
+npm ci
+cp .env.example .env.local
+npm run dev          # http://127.0.0.1:5174, /api is proxied to http://localhost:8090
 ```
 
-Point it at a deployed gateway with `GATEWAY_URL=https://gateway.example.com npm run dev`.
+Run those commands from `../self-service-portal-ui/`. Set `VITE_GATEWAY_URL` in `.env.local` to
+point the UI at a different gateway.
 
-In local mode the sign-in page lets you pick one of the sample people and sends `X-User`. For SSO, copy
-`frontend/.env.example` to `.env.local` and set `VITE_OIDC_AUTHORITY` and `VITE_OIDC_CLIENT_ID` (or pass them
-as Docker build args), register `<ui origin>/auth/callback` as a redirect URI with your identity provider, and
-turn SSO on at the gateway (see below).
-
-| Page | Who | Calls |
-| --- | --- | --- |
-| Catalogues, catalogue detail, request form | everyone | `/catalogues`, `/service-details`, `POST /requests` |
-| My requests, request detail (cancel, remove access, retry) | requester | `/requests?scope=mine`, `/requests/{id}`, `/activity`, `/provisioning/*` |
-| Approvals (approve, reject, delegate) | approvers | `/requests?scope=approvals\|decided`, `/decision`, `/delegate` |
-| Notifications | everyone | `/notifications` |
-| Add capability, edit tools | catalogue owner and approvers | `POST /capabilities`, `PUT /tools` |
-| New catalogue, audit log, analytics | admins (`VITE_ADMIN_USERS`) | `POST /catalogues`, `/audit*`, `/analytics/summary` |
-
-The admin menu is chosen by `VITE_ADMIN_USERS` until `GET /me` returns roles. Hiding a menu is not security:
-the backend must still refuse callers who are not allowed.
+The UI's sample identity picker is not authentication. OIDC can be enabled at the gateway, but
+this standalone UI does not yet include an OIDC sign-in flow.
 
 ## The main flow
 
-1. `POST /api/v1/requests` as `app_engg_member_1`. OPA checks the backup owner. OPA also says who L1 and L2 are for that person.
+1. `POST /api/v1/requests` as `shraddha`. OPA checks the backup owner. OPA also says who L1 and L2 are for that person.
 2. `GET /api/v1/requests?scope=approvals` as `sol_engg_lead` shows it. `POST /{id}/decision` approves it.
-3. After L2 approves, the request service calls provisioning. The connector runs, the request becomes `ACTIVE`, and audit and notification record it.
+3. After L2 approves, the request service calls the local provisioning service. Its sample connector records a log entry, and the request becomes `ACTIVE`; audit and notification services record the result. No external system is provisioned by the sample connector.
 4. `GET /api/v1/audit/verify` walks the hash chain.
 
 ## APIs
@@ -101,6 +145,8 @@ If OPA cannot be reached the answer is `503`. The services never fall back to "a
 
 `opa/data.json` holds teams, approvers, super admins and which teams see which catalogue.
 `opa/approval.rego` holds the rules. Run the tests with `opa test opa -v` and `opa check --strict opa`.
+The Compose setup uses the official multi-architecture OPA 1.22.4 image so it runs natively on
+both ARM64 and AMD64 hosts.
 
 An approved OPA change is carried by a request with `opaPath` and `opaValue`. When the last
 approval comes in, provisioning calls `PUT /v1/data/<opaPath>` on OPA. See the last example in `requests.http`.
@@ -125,7 +171,7 @@ Read this before going live.
 - **Billing and cost, and team and role listing for Service details** are not built. Only services provided and tools and resources are.
 - **`/me` returns the user id only.** Add role and menus from OPA when the UI needs them.
 - **Seed data** in `catalog-service/.../SeedData.java` is sample data. Delete it when you load real catalogues.
-- **Written without being compiled or run.** The code was written in an environment with no access to Maven Central, so it has not been built, and the tests have not been run. First step after import: `mvn verify`. Expect to fix a few small things.
+- **Local sign-in is a development identity picker, not authentication.** Configure OIDC before exposing the portal beyond localhost.
 
 ## Import into GitHub
 
