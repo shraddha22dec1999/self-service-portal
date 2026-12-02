@@ -1,5 +1,11 @@
-# Local backend: H2 in-memory stores, OPA, and gateway.
-# Run the standalone React UI from ../self-service-portal-ui; the gateway uses host port 8090.
+# Local stack: OPA, the BFF (this repository) and the five portal microservices.
+# Each microservice is its own repository, checked out next to this one:
+#   ../portal-common  ../catalog-service  ../request-service  ../provisioning-service
+#   ../audit-service  ../notification-service
+# Run the React UI from ../self-service-portal-ui. The BFF uses host port 8090.
+#
+# The UI calls only the BFF, and the services also call each other only through the BFF
+# (BFF_URL). /internal paths need the shared INTERNAL_TOKEN.
 name: self-service-portal
 
 x-service: &service
@@ -9,10 +15,11 @@ x-service: &service
       condition: service_started
   environment: &env
     OPA_URL: http://opa:8181
-    AUDIT_URL: http://audit-service:8084
-    NOTIFICATION_URL: http://notification-service:8085
-    CATALOG_URL: http://catalog-service:8081
-    PROVISIONING_URL: http://provisioning-service:8083
+    BFF_URL: http://bff:8080
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token}
+
+x-common-context: &common-context
+  portal-common: ../portal-common
 
 services:
   opa:
@@ -24,52 +31,45 @@ services:
 
   catalog-service:
     <<: *service
-    build: { context: ., dockerfile: services/catalog-service/Dockerfile }
+    build: { context: ../catalog-service, additional_contexts: *common-context }
 
   request-service:
     <<: *service
-    build: { context: ., dockerfile: services/request-service/Dockerfile }
-    depends_on:
-      opa:
-        condition: service_started
-      catalog-service:
-        condition: service_started
-      provisioning-service:
-        condition: service_started
-      audit-service:
-        condition: service_started
-      notification-service:
-        condition: service_started
+    build: { context: ../request-service, additional_contexts: *common-context }
     environment:
       <<: *env
       SUPER_ADMINS: super_admin_1,super_admin_2
 
   provisioning-service:
     <<: *service
-    build: { context: ., dockerfile: services/provisioning-service/Dockerfile }
+    build: { context: ../provisioning-service, additional_contexts: *common-context }
 
   audit-service:
     <<: *service
-    build: { context: ., dockerfile: services/audit-service/Dockerfile }
+    build: { context: ../audit-service, additional_contexts: *common-context }
 
   notification-service:
     <<: *service
-    build: { context: ., dockerfile: services/notification-service/Dockerfile }
+    build: { context: ../notification-service, additional_contexts: *common-context }
 
-  gateway:
-    build: { context: ., dockerfile: services/gateway/Dockerfile }
+  bff:
+    build: { context: . }
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8090:8080"
+      - "127.0.0.1:${BFF_PORT:-8090}:8080"
     environment:
       CATALOG_URL: http://catalog-service:8081
       REQUEST_URL: http://request-service:8082
       PROVISIONING_URL: http://provisioning-service:8083
       AUDIT_URL: http://audit-service:8084
       NOTIFICATION_URL: http://notification-service:8085
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token}
+      OPA_URL: http://opa:8181
       AUTH_ENABLED: "false"
       UI_ORIGIN: http://127.0.0.1:5174
     depends_on:
+      opa:
+        condition: service_started
       catalog-service:
         condition: service_started
       request-service:

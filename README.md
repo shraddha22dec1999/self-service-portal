@@ -1,45 +1,126 @@
-# Self Service Portal: microservices
+# Self Service Portal: BFF
 
-Backend for the self service access portal: catalogues, requests, two-level approval,
-automatic provisioning, a tamper-evident audit log and notifications. Open Policy Agent (OPA)
-decides who may do what, so rules live in policy files and data, not in Java.
+This repository is the **backend for frontend (BFF)** of the self service access portal. It is the
+only entry point: the React UI calls only the BFF, and the microservices also call each other only
+through the BFF. It also holds the OPA policies and the local Compose stack.
 
-Java 21, Spring Boot 3.3, H2 in-memory, OPA 1.22.4. Maven multi-module.
+Each microservice is its own repository, checked out next to this one:
 
-## Services
-
-| Service | Internal port | What it does |
+| Repository | Port | What it does |
 | --- | --- | --- |
-| `gateway` | 8090 on host (`8080` in Compose) | Only entry point. Checks the SSO token, sets `X-User`, routes to the services, blocks `/internal` |
-| `catalog-service` | 8081 | Catalogues, capability cards and options, Service details (services provided, tools and resources) |
-| `request-service` | 8082 | Requests, approval chain (L1, L2), delegation, cancel, escalation, hands approved requests to provisioning |
-| `provisioning-service` | 8083 | Gives and removes access through connectors, expiry job, publishes approved OPA changes |
-| `audit-service` | 8084 | Append-only hash-chained log, verify, CSV export, counts |
-| `notification-service` | 8085 | Stores notifications per person |
-| `opa` | 8181 | Policies in `opa/` (`approval.rego`, `hierarchy.rego`, `data.json`) |
+| `self-service-portal` (this one) | 8090 on host (`8080` in Compose) | BFF. Checks the SSO token, sets `X-User`, routes to the services, serves screen-shaped aggregates, guards `/internal` |
+| `../catalog-service` | 8081 | Catalogues, capability cards and options, Service details (services provided, tools and resources) |
+| `../request-service` | 8082 | Requests, approval chain (L1, L2), delegation, cancel, escalation, hands approved requests to provisioning |
+| `../provisioning-service` | 8083 | Gives and removes access through connectors, expiry job, publishes approved OPA changes |
+| `../audit-service` | 8084 | Append-only hash-chained log, verify, CSV export, counts |
+| `../notification-service` | 8085 | Stores notifications per person |
+| `../portal-common` | library | Error format, OPA client, BFF client, audit and notification sender. Installed into Maven, used by every service |
+| `../self-service-portal-ui` | 5174 | React UI, one module per microservice |
+| `opa` (in this repo) | 8181 | Policies in `opa/` (`approval.rego`, `hierarchy.rego`, `profile.rego`, `data.json`) |
 
-`portal-common` holds what every service shares: error format, OPA client, audit and notification sender.
+Java 21, Spring Boot 3.3, Spring Cloud Gateway, H2 in-memory, OPA 1.22.4.
 
 ```
-Browser ──> gateway ──> catalog / request / provisioning / audit / notification
-                              │            │
-                              └── OPA ◄────┘   request ──> provisioning ──> connector
-                                               every step ──> audit + notification
+Browser ──> BFF ──> catalog / request / provisioning / audit / notification
+             ▲                     │
+             └─── /internal ───────┘   service-to-service calls go back through the BFF
+                                       (request -> catalog, request -> provisioning,
+                                        every service -> audit + notification)
+services ──> OPA (policy decisions, called directly)
+BFF ──> OPA (profile: role, menus, approvers; admin and billing checks; availability)
 ```
+
+### Service-to-service calls
+
+Services find each other through one setting, `BFF_URL`. Internal endpoints live under
+`/internal/...` (and `/api/v1/catalogues/internal/...`). The BFF forwards those only when the
+call carries the shared secret `X-Internal-Token` (`INTERNAL_TOKEN`, the same value on the BFF and
+every service). Without it the answer is `404`, so a browser can never reach them. The BFF removes
+the token and any `X-User` before forwarding an internal call.
+
+## Run the whole application
+
+You need Docker Desktop running and every repository checked out side by side (see the layout
+under "Run the backend").
+
+1. **Open the backend repo.** This is the BFF; it holds the Compose file for every service.
+   ```sh
+   cd ~/Downloads/self-service-portal
+   ```
+
+2. **Build and start every backend service.** That's OPA, the BFF, and the catalog, request,
+   provisioning, audit and notification services. Use the same command again after changing any
+   service's code.
+   ```sh
+   docker compose up --build -d --remove-orphans
+   ```
+
+3. **Check they are all up.** Every service should say `Up`.
+   ```sh
+   docker compose ps
+   ```
+
+4. **Check the BFF answers.** It's ready when this returns your role and menus. The first start
+   can take about a minute.
+   ```sh
+   curl -H 'X-User: shraddha' http://localhost:8090/api/v1/me
+   ```
+
+5. **Open the UI repo.**
+   ```sh
+   cd ~/Downloads/self-service-portal-ui
+   ```
+
+6. **Install UI dependencies.** You only need this the first time, or after `package.json` changes.
+   ```sh
+   npm ci
+   ```
+
+7. **Start the UI.** Leave this terminal open.
+   ```sh
+   npm run dev
+   ```
+
+8. **Open the portal** at http://127.0.0.1:5174 and pick a person on the sign-in screen.
+
+9. **Stop everything when you're done.**
+   - UI: press `Ctrl+C` in the terminal from step 7.
+   - Backend:
+     ```sh
+     cd ~/Downloads/self-service-portal && docker compose down
+     ```
+
+**If something looks wrong:**
+
+- **Old menus or catalogues:** OPA is using old policies. Run `docker compose up -d --force-recreate`
+  in `self-service-portal`.
+- **"Found another Vite dev process":** the UI is already running. Just open http://127.0.0.1:5174.
+- **Data disappeared after a restart:** this is expected, because the services keep their data in
+  memory only.
 
 ## Run the backend
 
-You need Docker.
+You need Docker and every repository checked out side by side:
+
+```
+Downloads/
+  self-service-portal/      <- this repository (BFF)
+  portal-common/
+  catalog-service/  request-service/  provisioning-service/  audit-service/  notification-service/
+  self-service-portal-ui/
+```
 
 ```
 docker compose up --build -d
 ```
 
-Compose starts OPA, the gateway and the backend services. The gateway is available at
-http://localhost:8090.
+Compose builds each service from its sibling folder (with `../portal-common` as an extra build
+context), and starts OPA, the BFF and the services. The BFF is available at http://localhost:8090
+(set `BFF_PORT` to use another host port). Set `INTERNAL_TOKEN` to override the local
+development token.
 
 The Compose stack uses one H2 in-memory database per service. Requests, notifications and audit
-events are cleared when the corresponding service restarts. The gateway is bound to localhost on
+events are cleared when the corresponding service restarts. The BFF is bound to localhost on
 port 8090 rather than 8080 to avoid conflicts with common local development servers. OPA and the
 individual services remain on the private Compose network.
 
@@ -96,15 +177,16 @@ deployment. The App Engg sample employees are Shraddha (`shraddha`), Aman (`aman
 (`deepesh`) and Shreya (`shreya`). Their L1/L2 approvers and the other sample identities come
 from `opa/data.json`.
 
-Without Docker, start OPA (`opa run --server --addr=0.0.0.0:8181 opa/`) and each Spring Boot
-service in its own terminal with `mvn -pl services/<name> -am spring-boot:run`. The default
-Spring profile uses an in-memory H2 database. Set the gateway's `server.port` to `8090` so it
-does not conflict with applications already using `8080`.
+Without Docker: install the shared library once with `mvn install` in `../portal-common`, start
+OPA (`opa run --server --addr=0.0.0.0:8181 opa/`), the BFF with `mvn spring-boot:run` here, and
+each service with `mvn spring-boot:run` in its own folder. The defaults already point the services
+at the BFF on `http://localhost:8080` and the BFF at the services on ports 8081 to 8085. The
+default Spring profile uses an in-memory H2 database.
 
 ## Frontend
 
-The React + TypeScript UI is a separate sibling project in `../self-service-portal-ui/`. The
-backend repository's existing `frontend/` directory is not used by Compose.
+The React + TypeScript UI is a separate sibling project in `../self-service-portal-ui/`. It is
+organised in one module per microservice and calls only the BFF.
 
 ```
 npm ci
@@ -113,9 +195,9 @@ npm run dev          # http://127.0.0.1:5174, /api is proxied to http://localhos
 ```
 
 Run those commands from `../self-service-portal-ui/`. Set `VITE_GATEWAY_URL` in `.env.local` to
-point the UI at a different gateway.
+point the UI at a different BFF.
 
-The UI's sample identity picker is not authentication. OIDC can be enabled at the gateway, but
+The UI's sample identity picker is not authentication. OIDC can be enabled at the BFF, but
 this standalone UI does not yet include an OIDC sign-in flow.
 
 ## The main flow
@@ -127,15 +209,16 @@ this standalone UI does not yet include an OIDC sign-in flow.
 
 ## APIs
 
-All paths are under `/api/v1` on the gateway.
+All paths are under `/api/v1` on the BFF.
 
 | Area | Calls |
 | --- | --- |
-| Me | `GET /me` |
-| Catalogue | `GET /catalogues`, `GET /catalogues/{id}`, `GET /catalogues/{id}/capabilities/{capId}`, `GET /catalogues/{id}/service-details`, `POST /catalogues`, `POST /catalogues/{id}/capabilities`, `PUT /catalogues/{id}/tools` |
-| Requests | `POST /requests`, `GET /requests?scope=mine\|approvals\|decided`, `GET /requests/{id}`, `GET /requests/{id}/activity`, `POST /requests/{id}/decision`, `POST /requests/{id}/delegate`, `POST /requests/{id}/cancel` |
+| Me (BFF) | `GET /me`: id plus the OPA profile (role, teams, L1/L2 approvers, menus, away, billing) |
+| Aggregates (BFF) | `GET /bff/catalogues` (catalogues with their cards), `GET /bff/dashboard` (catalogues, my requests, my approvals, my notifications), `GET /bff/catalogues/{id}/details` (service details, team and roles, billing if OPA allows), `GET /bff/requests/{id}` (request, audit activity, provisioning jobs, catalogue, requester teams), `GET /bff/audit` (everything for super admins, otherwise only entries about you), `GET /bff/opa` (OPA data, needs the `opa` menu), `PUT /bff/availability/{user}` (`{"away": true}`; approvers for themselves, super admins for any approver; reroutes pending steps) |
+| Catalogue | `GET /catalogues`, `GET /catalogues/{id}`, `GET /catalogues/{id}/capabilities/{capId}`, `GET /catalogues/{id}/service-details`, `GET /catalogues/{id}/billing`, `POST /catalogues`, `POST /catalogues/{id}/capabilities`, `PUT /catalogues/{id}/tools` |
+| Requests | `POST /requests`, `GET /requests?scope=mine\|approvals\|decided\|involved\|all`, `GET /requests/{id}`, `GET /requests/{id}/activity`, `POST /requests/{id}/decision`, `POST /requests/{id}/delegate`, `POST /requests/{id}/cancel` |
 | Provisioning | `GET /provisioning/jobs?requestId=`, `POST /provisioning/jobs/{id}/retry`, `POST /provisioning/revocations` |
-| Audit | `GET /audit`, `GET /audit/verify`, `GET /audit/export`, `GET /analytics/summary` |
+| Audit (super admins only) | `GET /audit`, `GET /audit/verify`, `GET /audit/export`, `GET /analytics/summary`. Other users use `GET /bff/audit` |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read` |
 
 Errors always look like `{ "code": "...", "message": "..." }`. A policy refusal is `403` with the reasons from OPA.
@@ -144,7 +227,7 @@ If OPA cannot be reached the answer is `503`. The services never fall back to "a
 ## OPA
 
 `opa/data.json` holds teams, approvers, super admins and which teams see which catalogue.
-`opa/approval.rego` holds the rules. Run the tests with `opa test opa -v` and `opa check --strict opa`.
+`opa/approval.rego` holds the rules. `opa/profile.rego` works out each person's role (super admin, L2, L1 or employee), the menus that role gets (`nav` in `data.json`) and whether they see billing (`platform.billing`). Run the tests with `opa test opa -v` and `opa check --strict opa`.
 The Compose setup uses the official multi-architecture OPA 1.22.4 image so it runs natively on
 both ARM64 and AMD64 hosts.
 
@@ -155,33 +238,28 @@ This changes OPA's memory. To keep it after a restart, also commit the change to
 
 ## Turn on SSO
 
-Set `SPRING_PROFILES_ACTIVE=sso`, `OIDC_ISSUER_URI=<your identity provider issuer>` and `AUTH_ENABLED=true` on the gateway.
+Set `SPRING_PROFILES_ACTIVE=sso`, `OIDC_ISSUER_URI=<your identity provider issuer>`, `AUTH_ENABLED=true` and a strong
+`INTERNAL_TOKEN` on the BFF (the `sso` profile refuses to start without one), and the same `INTERNAL_TOKEN` on every service.
 Every call then needs a valid bearer token, and `X-User` is taken from the `preferred_username` claim
 (`AUTH_USER_CLAIM` changes the claim). Anything the browser sends as `X-User` is thrown away.
-The other services trust the gateway, so do not publish their ports. Keep them on the private network.
+The other services trust the BFF, so do not publish their ports. Keep them on the private network.
 
 ## What is a stub or missing
 
 Read this before going live.
 
 - **Connectors only write a log line.** `provisioning-service/.../Connectors.java`. Put the real call to GitHub, Microsoft Graph, Atlassian or your cloud IAM in `grant` and `revoke`.
-- **REST between services, not Kafka.** `EventPublisher` is the one place to change when you add Kafka.
+- **REST between services, not Kafka.** `EventPublisher` in `portal-common` is the one place to change when you add Kafka.
+- **Services do not check `X-Internal-Token` themselves.** Only the BFF does. They rely on not being reachable from outside the private network.
 - **Notifications are stored, not emailed.** Add a sender in `NotificationController`.
 - **Database schema is created by Hibernate** (`ddl-auto: update`). Switch to Flyway before production.
-- **Billing and cost, and team and role listing for Service details** are not built. Only services provided and tools and resources are.
-- **`/me` returns the user id only.** Add role and menus from OPA when the UI needs them.
+- **Billing figures are sample data** stored in catalog-service. Connect a real cost source before relying on them.
 - **Seed data** in `catalog-service/.../SeedData.java` is sample data. Delete it when you load real catalogues.
 - **Local sign-in is a development identity picker, not authentication.** Configure OIDC before exposing the portal beyond localhost.
 
-## Import into GitHub
+## Repositories and CI
 
-```
-cd self-service-portal
-git init -b main
-git add .
-git commit -m "Initial commit: self service portal microservices"
-gh repo create <your-org>/self-service-portal --private --source . --push
-```
-
-Or create an empty repository on github.com and run the `git remote add origin ...` and `git push -u origin main` lines it shows.
-The workflow in `.github/workflows/ci.yml` then builds, tests the services and the policies, and builds the images.
+Each repository has its own `.github/workflows/ci.yml`. The service workflows check out
+`<owner>/portal-common` next to the service and install it before building, so create the
+`portal-common` repository under the same GitHub owner as the services. This repository's workflow
+builds and tests the BFF, checks and tests the policies, and builds the BFF image.

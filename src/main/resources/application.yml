@@ -1,0 +1,75 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: self-service-portal-bff
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: ${UI_ORIGIN:http://127.0.0.1:5174}
+            allowedMethods: [GET, POST, PUT, DELETE, OPTIONS]
+            allowedHeaders: "*"
+      # Proxy routes. /internal paths are for service-to-service calls only: InternalAccessFilter
+      # answers 404 unless the caller sends the shared X-Internal-Token.
+      routes:
+        - id: catalog
+          uri: ${portal.services.catalog}
+          predicates:
+            - Path=/api/v1/catalogues/**
+        - id: requests
+          uri: ${portal.services.request}
+          predicates:
+            - Path=/api/v1/requests/**
+        - id: provisioning
+          uri: ${portal.services.provisioning}
+          predicates:
+            - Path=/api/v1/provisioning/**,/internal/provisioning/**
+        - id: audit
+          uri: ${portal.services.audit}
+          predicates:
+            - Path=/api/v1/audit/**,/api/v1/analytics/**,/internal/audit/**
+        - id: notifications
+          uri: ${portal.services.notification}
+          predicates:
+            - Path=/api/v1/notifications/**,/internal/notifications/**
+
+portal:
+  # The BFF asks OPA for profiles (role, menus), availability and admin checks.
+  opa:
+    url: ${OPA_URL:http://localhost:8181}
+  services:
+    catalog: ${CATALOG_URL:http://localhost:8081}
+    request: ${REQUEST_URL:http://localhost:8082}
+    provisioning: ${PROVISIONING_URL:http://localhost:8083}
+    audit: ${AUDIT_URL:http://localhost:8084}
+    notification: ${NOTIFICATION_URL:http://localhost:8085}
+  # Shared secret the services send on /internal calls. Must match INTERNAL_TOKEN on every service.
+  internal-token: ${INTERNAL_TOKEN:local-dev-internal-token}
+  auth:
+    # false: local development. The caller sends X-User itself. Never use in production.
+    # true : every call needs a valid SSO token. X-User is set from the token.
+    enabled: ${AUTH_ENABLED:false}
+    user-claim: ${AUTH_USER_CLAIM:preferred_username}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+---
+spring:
+  config:
+    activate:
+      on-profile: sso
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+portal:
+  # No default outside local development: startup fails if INTERNAL_TOKEN is not set.
+  internal-token: ${INTERNAL_TOKEN}
+  auth:
+    enabled: true
