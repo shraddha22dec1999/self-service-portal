@@ -4,7 +4,11 @@
       "super_admin_1",
       "super_admin_2"
     ],
-    "inactive": []
+    "inactive": [],
+    "billing": [
+      "l1",
+      "l2"
+    ]
   },
   "teams": {
     "manpreet_org": {
@@ -38,8 +42,10 @@
         "manpreet"
       ],
       "members": [
-        "app_engg_member_1",
-        "app_engg_member_2"
+        "shraddha",
+        "aman",
+        "deepesh",
+        "shreya"
       ]
     }
   },
@@ -49,6 +55,10 @@
       "creator": "sol_engg_lead",
       "visible_to": [
         "App Engg"
+      ],
+      "approvers": [
+        "sol_engg_lead",
+        "manpreet"
       ]
     },
     "cloud_catalogue": {
@@ -57,6 +67,10 @@
       "visible_to": [
         "App Engg",
         "Sol Engg"
+      ],
+      "approvers": [
+        "manpreet",
+        "amit"
       ]
     },
     "iam_catalogue": {
@@ -64,7 +78,64 @@
       "creator": "amit",
       "visible_to": [
         "All teams"
+      ],
+      "approvers": [
+        "manpreet",
+        "amit"
+      ]
+    },
+    "gov_catalogue": {
+      "team": "sol_engg",
+      "creator": "amit",
+      "visible_to": [],
+      "approvers": [
+        "manpreet",
+        "amit"
       ]
     }
+  },
+  "nav": {
+    "catalog": [
+      "employee",
+      "l1",
+      "l2"
+    ],
+    "details": [
+      "employee",
+      "l1",
+      "l2"
+    ],
+    "requests": [
+      "employee",
+      "l1",
+      "l2"
+    ],
+    "notifications": [
+      "employee",
+      "l1",
+      "l2"
+    ],
+    "approvals": [
+      "l1",
+      "l2"
+    ],
+    "delegation": [
+      "l1",
+      "l2"
+    ],
+    "audit": [
+      "l1",
+      "l2"
+    ],
+    "create": [
+      "l2"
+    ],
+    "analytics": [
+      "l1",
+      "l2"
+    ],
+    "opa": [
+      "l2"
+    ]
   }
 }

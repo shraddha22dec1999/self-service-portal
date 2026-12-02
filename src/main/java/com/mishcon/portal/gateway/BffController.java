@@ -1,0 +1,300 @@
+package com.mishcon.portal.gateway;
+
+import static com.mishcon.portal.gateway.Downstream.get;
+import static com.mishcon.portal.gateway.Downstream.send;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * Screen-shaped endpoints for the UI. Each one combines several services (and OPA) into one
+ * response so the browser makes one call per screen. Calls made for a user carry that user's
+ * X-User, so the services and OPA still decide what the user may see.
+ */
+@RestController
+@RequestMapping("/api/v1/bff")
+class BffController {
+    private final Downstream svc;
+    private final Opa opa;
+    private final CurrentUser currentUser;
+    private final ObjectMapper json;
+
+    BffController(Downstream svc, Opa opa, CurrentUser currentUser, ObjectMapper json) {
+        this.svc = svc;
+        this.opa = opa;
+        this.currentUser = currentUser;
+        this.json = json;
+    }
+
+    // ---- catalogue screens --------------------------------------------------------
+
+    /** Every catalogue the user can see, each with its capability cards (for the grid and search). */
+    @GetMapping("/catalogues")
+    Mono<JsonNode> catalogues(ServerWebExchange exchange) {
+        return user(exchange).flatMap(this::cataloguesFor);
+    }
+
+    /** Home screen: catalogues with cards, my requests, my approval queue and my notifications. */
+    @GetMapping("/dashboard")
+    Mono<Map<String, Object>> dashboard(ServerWebExchange exchange) {
+        return user(exchange).flatMap(user -> Mono.zip(
+                cataloguesFor(user),
+                get(svc.requests, b -> b.path("/api/v1/requests").queryParam("scope", "mine").build(), user),
+                get(svc.requests, b -> b.path("/api/v1/requests").queryParam("scope", "approvals").build(), user),
+                get(svc.notifications, b -> b.path("/api/v1/notifications").build(), user)
+        ).map(t -> {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("catalogues", t.getT1());
+            out.put("mine", t.getT2());
+            out.put("approvals", t.getT3());
+            out.put("notifications", t.getT4());
+            return out;
+        }));
+    }
+
+    /**
+     * Service details: what the catalogue provides, its tools, who runs it (team from OPA) and,
+     * when OPA allows, its billing.
+     */
+    @GetMapping("/catalogues/{id}/details")
+    Mono<JsonNode> serviceDetails(@PathVariable String id, ServerWebExchange exchange) {
+        return user(exchange).flatMap(user ->
+                get(svc.catalog, b -> b.path("/api/v1/catalogues/{id}/service-details").build(id), user)
+                        .flatMap(details -> Mono.zip(opa.data("catalogs"), opa.data("teams"), opa.data("platform"),
+                                billing(id, user)).map(t -> {
+                            ObjectNode out = ((ObjectNode) details).deepCopy();
+                            JsonNode cat = details.path("catalogue");
+                            String teamId = t.getT1().path(id).path("team").asText("");
+                            JsonNode team = teamId.isEmpty() ? NullNode.getInstance() : t.getT2().path(teamId);
+                            Set<String> away = strings(t.getT3().path("inactive"));
+
+                            Map<String, List<String>> roles = new LinkedHashMap<>();
+                            addRole(roles, cat.path("creator").asText(""), "Catalogue owner");
+                            addRole(roles, cat.path("l1").asText(""), "L1 approver");
+                            addRole(roles, cat.path("l2").asText(""), "L2 approver");
+                            team.path("members").forEach(m -> addRole(roles, m.asText(), "Team member"));
+                            ArrayNode people = out.putArray("people");
+                            roles.forEach((person, r) -> {
+                                ObjectNode p = people.addObject();
+                                p.put("id", person);
+                                r.forEach(p.putArray("roles")::add);
+                                p.put("away", away.contains(person));
+                            });
+
+                            if (team.isObject()) {
+                                ObjectNode tn = out.putObject("team");
+                                tn.put("id", teamId);
+                                tn.set("name", team.path("name"));
+                                tn.set("l1", team.path("l1"));
+                                tn.set("l2", team.path("l2"));
+                            } else {
+                                out.putNull("team");
+                            }
+                            out.set("superAdmins", t.getT3().path("super_admins"));
+                            out.set("billingAllowed", t.getT4().path("allowed"));
+                            out.set("billing", t.getT4().path("billing"));
+                            return (JsonNode) out;
+                        })));
+    }
+
+    // ---- request screens -----------------------------------------------------------
+
+    /**
+     * Request screen: the request, its audit activity, its provisioning jobs, the catalogue's
+     * approvers and the requester's team. The request is read first, so OPA's "view" check runs
+     * before anything else is returned.
+     */
+    @GetMapping("/requests/{id}")
+    Mono<Map<String, Object>> request(@PathVariable String id, ServerWebExchange exchange) {
+        return user(exchange).flatMap(user ->
+                get(svc.requests, b -> b.path("/api/v1/requests/{id}").build(id), user).flatMap(request -> {
+                    String requestId = request.path("id").asText(id);
+                    String catalogueId = request.path("catalogueId").asText("");
+                    return Mono.zip(
+                            get(svc.audit, b -> b.path("/internal/audit").queryParam("requestId", requestId).build(), null),
+                            get(svc.provisioning, b -> b.path("/api/v1/provisioning/jobs")
+                                    .queryParam("requestId", requestId).build(), user),
+                            get(svc.catalog, b -> b.path("/api/v1/catalogues/internal/{id}").build(catalogueId), null)
+                                    .map(d -> d.path("catalogue"))
+                                    .onErrorReturn(DownstreamException.class, NullNode.getInstance()),
+                            opa.profile(request.path("requester").asText(""))
+                    ).map(t -> {
+                        Map<String, Object> out = new LinkedHashMap<>();
+                        out.put("request", request);
+                        out.put("activity", t.getT1());
+                        out.put("jobs", t.getT2());
+                        out.put("catalogue", t.getT3());
+                        JsonNode teams = t.getT4().path("teams");
+                        out.put("requesterTeams", teams.isArray() ? teams : json.createArrayNode());
+                        return out;
+                    });
+                }));
+    }
+
+    // ---- audit ------------------------------------------------------------------------
+
+    /**
+     * The audit log as this user may see it: everything for super admins, otherwise entries they
+     * wrote or that belong to requests they are involved in. Plus the chain check.
+     */
+    @GetMapping("/audit")
+    Mono<JsonNode> audit(ServerWebExchange exchange) {
+        return user(exchange).flatMap(user -> opa.allow(Map.of("action", "admin", "user", user)).flatMap(admin -> {
+            Mono<JsonNode> all = get(svc.audit, b -> b.path("/api/v1/audit").build(), null);
+            Mono<JsonNode> entries = admin ? all : Mono.zip(all,
+                    get(svc.requests, b -> b.path("/api/v1/requests").queryParam("scope", "involved").build(), user)
+            ).map(t -> {
+                Set<String> ids = new HashSet<>();
+                t.getT2().forEach(r -> ids.add(r.path("id").asText()));
+                ArrayNode mine = json.createArrayNode();
+                t.getT1().forEach(e -> {
+                    if (user.equals(e.path("actor").asText()) || ids.contains(e.path("requestId").asText())) {
+                        mine.add(e);
+                    }
+                });
+                return mine;
+            });
+            return Mono.zip(entries, get(svc.audit, b -> b.path("/api/v1/audit/verify").build(), null)).map(t -> {
+                ObjectNode out = json.createObjectNode();
+                out.put("scope", admin ? "all" : "mine");
+                out.set("entries", t.getT1());
+                out.set("verification", t.getT2());
+                return out;
+            });
+        }));
+    }
+
+    // ---- OPA configuration -------------------------------------------------------------
+
+    /** What OPA holds today, for the OPA configuration page. Needs the "opa" menu. */
+    @GetMapping("/opa")
+    Mono<JsonNode> opaConfig(ServerWebExchange exchange) {
+        return user(exchange).flatMap(user ->
+                opa.require(Map.of("action", "menu", "user", user, "menu", "opa"), "You cannot see the OPA configuration")
+                        .then(Mono.zip(opa.data("platform"), opa.data("teams"), opa.data("catalogs"), opa.data("nav")))
+                        .flatMap(t -> {
+                            List<String> ids = new ArrayList<>();
+                            t.getT3().fieldNames().forEachRemaining(ids::add);
+                            return Flux.fromIterable(ids)
+                                    .flatMap(cid -> get(svc.catalog, b -> b.path("/api/v1/catalogues/internal/{id}").build(cid), null)
+                                            .map(d -> Map.entry(cid, d.path("catalogue").path("name").asText(cid)))
+                                            .onErrorReturn(DownstreamException.class, Map.entry(cid, cid)))
+                                    .collectMap(Map.Entry::getKey, Map.Entry::getValue)
+                                    .map(names -> {
+                                        ObjectNode out = json.createObjectNode();
+                                        out.set("platform", t.getT1());
+                                        out.set("teams", t.getT2());
+                                        out.set("catalogs", t.getT3());
+                                        out.set("nav", t.getT4());
+                                        out.set("catalogueNames", json.valueToTree(names));
+                                        return (JsonNode) out;
+                                    });
+                        }));
+    }
+
+    // ---- approver availability ------------------------------------------------------------
+
+    record AvailabilityChange(boolean away) {}
+
+    /**
+     * Mark an approver away or available. OPA decides who may (the approver, or a super admin).
+     * The change is written to OPA's data.platform.inactive, audited, and waiting steps are
+     * re-routed straight away. Read-modify-write: two changes at the same instant can race.
+     */
+    @PutMapping("/availability/{target}")
+    Mono<Map<String, Object>> availability(@PathVariable String target, @RequestBody AvailabilityChange change,
+                                           ServerWebExchange exchange) {
+        return user(exchange).flatMap(user ->
+                opa.require(Map.of("action", "set_availability", "user", user, "target", target),
+                                "You can only change your own availability")
+                        .then(opa.data("platform/inactive"))
+                        .flatMap(list -> {
+                            Set<String> inactive = new LinkedHashSet<>(strings(list));
+                            boolean changed = change.away() ? inactive.add(target) : inactive.remove(target);
+                            if (!changed) {
+                                return Mono.just(0);
+                            }
+                            String state = change.away() ? "away" : "available";
+                            return opa.put("platform/inactive", inactive)
+                                    .then(send(svc.audit, HttpMethod.POST, b -> b.path("/internal/audit").build(), null,
+                                            Map.of("actor", user, "action", "approver." + state, "requestId", "",
+                                                    "message", target + " marked " + state))
+                                            .onErrorResume(e -> Mono.empty()))
+                                    .then(send(svc.requests, HttpMethod.POST,
+                                            b -> b.path("/api/v1/requests/internal/reroute").build(), null, Map.of()))
+                                    .map(r -> r.path("rerouted").asInt(0));
+                        })
+                        .map(rerouted -> {
+                            Map<String, Object> out = new LinkedHashMap<>();
+                            out.put("user", target);
+                            out.put("away", change.away());
+                            out.put("rerouted", rerouted);
+                            return out;
+                        }));
+    }
+
+    // ---- helpers ------------------------------------------------------------------------
+
+    private Mono<String> user(ServerWebExchange exchange) {
+        return currentUser.of(exchange).flatMap(user -> user.isBlank()
+                ? Mono.error(BffException.noUser())
+                : Mono.just(user));
+    }
+
+    /** Catalogue summaries, each with a "capabilities" array. Fetched in parallel, list order kept. */
+    private Mono<JsonNode> cataloguesFor(String user) {
+        return get(svc.catalog, b -> b.path("/api/v1/catalogues").build(), user).flatMap(list ->
+                Flux.fromIterable(list)
+                        .flatMapSequential(summary -> get(svc.catalog,
+                                b -> b.path("/api/v1/catalogues/{id}").build(summary.path("id").asText()), user)
+                                .map(detail -> {
+                                    ObjectNode c = ((ObjectNode) summary).deepCopy();
+                                    c.set("capabilities", detail.path("capabilities"));
+                                    return (JsonNode) c;
+                                }))
+                        .collectList()
+                        .map(items -> (JsonNode) json.createArrayNode().addAll(items)));
+    }
+
+    /** {allowed, billing}. A 403 from the catalogue service means "not for you", not an error. */
+    private Mono<JsonNode> billing(String id, String user) {
+        return get(svc.catalog, b -> b.path("/api/v1/catalogues/{id}/billing").build(id), user)
+                .map(b -> (JsonNode) json.createObjectNode().put("allowed", true).set("billing", b))
+                .onErrorResume(DownstreamException.class, e -> Mono.just(json.createObjectNode()
+                        .put("allowed", e.status.value() != HttpStatus.FORBIDDEN.value())
+                        .set("billing", NullNode.getInstance())));
+    }
+
+    private static void addRole(Map<String, List<String>> roles, String person, String role) {
+        if (!person.isBlank()) {
+            roles.computeIfAbsent(person, k -> new ArrayList<>()).add(role);
+        }
+    }
+
+    private static Set<String> strings(JsonNode array) {
+        Set<String> out = new LinkedHashSet<>();
+        array.forEach(n -> out.add(n.asText()));
+        return out;
+    }
+}

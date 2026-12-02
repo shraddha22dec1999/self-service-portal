@@ -1,13 +1,15 @@
 package portal.approval
 
 import data.portal.hierarchy
+import data.portal.profile
 import rego.v1
 
 # The portal calls:  POST /v1/data/portal/approval/decision
-# Input examples are in the inputs/ folder.
+# Input examples are in the opa-inputs/ folder at the repo root (kept outside opa/ so OPA does not load them as data).
 #
 # Common input fields:
 #   action        : "request" | "approve" | "reject" | "delegate" | "view" | "add_access"
+#                   | "view_catalog" | "view_billing" | "admin" | "menu" | "set_availability"
 #   user          : who is acting
 #   requester     : who raised the request (approve, reject, delegate)
 #   step          : "L1" | "L2" (approve, reject, delegate)
@@ -15,7 +17,9 @@ import rego.v1
 #   delegate_to   : target of a delegation
 #   delegates     : people a step was delegated to (set by the request service, approve and reject)
 #   request       : {requester, backup_owner, approvers[]} (view)
-#   catalog       : catalogue id (add_access)
+#   catalog       : catalogue id (add_access, view_catalog)
+#   menu          : menu key (menu)
+#   target        : the approver whose availability changes (set_availability)
 
 default allow := false
 
@@ -74,7 +78,7 @@ allow if {
 }
 
 # A catalogue is visible to members of the teams listed in its visible_to array.
-# The creator and super admins always see it. "All teams" in the array means everyone.
+# The creator, the catalogue's approvers and super admins always see it. "All teams" in the array means everyone.
 # To widen it, change visible_to in data.json. In the portal that change is an
 # "OPA Configurations" request in the Product catalogue, approved by L1 and L2.
 allow if {
@@ -98,6 +102,43 @@ allow if {
 allow if {
 	input.action == "view_catalog"
 	input.user in data.platform.super_admins
+}
+
+# The catalogue's own L1 and L2 approvers always see it.
+allow if {
+	input.action == "view_catalog"
+	input.user in object.get(data.catalogs[input.catalog], "approvers", [])
+}
+
+# Billing & Cost is shown to the roles in data.platform.billing, and to super admins.
+allow if {
+	input.action == "view_billing"
+	profile.can_bill(input.user)
+}
+
+# Super admin only operations, for example reading every request or the full audit log.
+allow if {
+	input.action == "admin"
+	input.user in data.platform.super_admins
+}
+
+# Pages behind a menu, for example the OPA configuration page.
+allow if {
+	input.action == "menu"
+	input.menu in profile.menus(input.user)
+}
+
+# Approvers mark themselves away or available. Super admins can do it for any approver.
+allow if {
+	input.action == "set_availability"
+	input.user == input.target
+	input.target in hierarchy.approvers_all
+}
+
+allow if {
+	input.action == "set_availability"
+	input.user in data.platform.super_admins
+	input.target in hierarchy.approvers_all
 }
 
 # ---- Rules that block an otherwise allowed action ----------------------------

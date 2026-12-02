@@ -1,0 +1,38 @@
+# Optional local-only H2 web consoles. Docker-forwarded browser traffic requires
+# web-allow-others; published ports still bind to loopback only.
+# Apply together with docker-compose.yml; never use this overlay outside local development.
+services:
+  catalog-service:
+    ports:
+      - "127.0.0.1:18081:8081"
+    environment:
+      SPRING_H2_CONSOLE_ENABLED: "true"
+      SPRING_H2_CONSOLE_SETTINGS_WEB_ALLOW_OTHERS: "true"
+
+  request-service:
+    ports:
+      - "127.0.0.1:18082:8082"
+    environment:
+      SPRING_H2_CONSOLE_ENABLED: "true"
+      SPRING_H2_CONSOLE_SETTINGS_WEB_ALLOW_OTHERS: "true"
+
+  provisioning-service:
+    ports:
+      - "127.0.0.1:18083:8083"
+    environment:
+      SPRING_H2_CONSOLE_ENABLED: "true"
+      SPRING_H2_CONSOLE_SETTINGS_WEB_ALLOW_OTHERS: "true"
+
+  audit-service:
+    ports:
+      - "127.0.0.1:18084:8084"
+    environment:
+      SPRING_H2_CONSOLE_ENABLED: "true"
+      SPRING_H2_CONSOLE_SETTINGS_WEB_ALLOW_OTHERS: "true"
+
+  notification-service:
+    ports:
+      - "127.0.0.1:18085:8085"
+    environment:
+      SPRING_H2_CONSOLE_ENABLED: "true"
+      SPRING_H2_CONSOLE_SETTINGS_WEB_ALLOW_OTHERS: "true"

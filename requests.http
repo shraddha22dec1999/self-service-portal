@@ -1,26 +1,26 @@
 ### Examples for the VS Code REST Client or IntelliJ HTTP client.
 ### Local mode has no SSO, so you say who you are with the X-User header.
-@gw = http://localhost:8080
+@gw = http://localhost:8090
 
 ### Who am I
 GET {{gw}}/api/v1/me
-X-User: app_engg_member_1
+X-User: shraddha
 
 ### Catalogues I am allowed to see (OPA decides)
 GET {{gw}}/api/v1/catalogues
-X-User: app_engg_member_1
+X-User: shraddha
 
 ### One catalogue with its capability cards and options
 GET {{gw}}/api/v1/catalogues/app_engg_catalogue
-X-User: app_engg_member_1
+X-User: shraddha
 
 ### Service details tab: services provided and tools and resources
 GET {{gw}}/api/v1/catalogues/app_engg_catalogue/service-details
-X-User: app_engg_member_1
+X-User: shraddha
 
 ### Raise a request. Backup owner is mandatory.
 POST {{gw}}/api/v1/requests
-X-User: app_engg_member_1
+X-User: shraddha
 Content-Type: application/json
 
 {
@@ -28,7 +28,7 @@ Content-Type: application/json
   "capability": "Grant repository access",
   "option": "Read access",
   "justification": "Need to review the payments repository",
-  "backupOwner": "app_engg_member_2",
+  "backupOwner": "aman",
   "permanent": false,
   "months": 1,
   "days": 0
@@ -36,7 +36,7 @@ Content-Type: application/json
 
 ### My requests
 GET {{gw}}/api/v1/requests?scope=mine
-X-User: app_engg_member_1
+X-User: shraddha
 
 ### Requests waiting for the L1 approver
 GET {{gw}}/api/v1/requests?scope=approvals
@@ -69,7 +69,7 @@ POST {{gw}}/api/v1/requests/REQ-1001/delegate
 X-User: sol_engg_lead
 Content-Type: application/json
 
-{ "to": "app_engg_member_2" }
+{ "to": "aman" }
 
 ### Audit log and its integrity check
 GET {{gw}}/api/v1/audit
