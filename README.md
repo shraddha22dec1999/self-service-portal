@@ -263,5 +263,3 @@ Each repository has its own `.github/workflows/ci.yml`. The service workflows ch
 `<owner>/portal-common` next to the service and install it before building, so create the
 `portal-common` repository under the same GitHub owner as the services. This repository's workflow
 builds and tests the BFF, checks and tests the policies, and builds the BFF image.
-
-Hello my Name is Deepesh and I am testing this push
