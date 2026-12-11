@@ -174,8 +174,8 @@ Do not expose the H2 console beyond localhost or enable it in a shared/productio
 The backend's local mode has no SSO. The standalone React UI sends its selected sample identity as
 `X-User`; this mode is for local development only and is not suitable for a shared or production
 deployment. The App Engg sample employees are Shraddha (`shraddha`), Aman (`aman`), Deepesh
-(`deepesh`) and Shreya (`shreya`). Their L1/L2 approvers and the other sample identities come
-from `opa/data.json`.
+(`deepesh`) and Shreya (`shreya`). Manpreet (`manpreet`) is their L1 approver and Amit (`amit`) is
+their L2 approver. Team membership and approval roles come from `opa/data.json`.
 
 Without Docker: install the shared library once with `mvn install` in `../portal-common`, start
 OPA (`opa run --server --addr=0.0.0.0:8181 opa/`), the BFF with `mvn spring-boot:run` here, and
@@ -203,7 +203,7 @@ this standalone UI does not yet include an OIDC sign-in flow.
 ## The main flow
 
 1. `POST /api/v1/requests` as `shraddha`. OPA checks the backup owner. OPA also says who L1 and L2 are for that person.
-2. `GET /api/v1/requests?scope=approvals` as `sol_engg_lead` shows it. `POST /{id}/decision` approves it.
+2. `GET /api/v1/requests?scope=approvals` as `manpreet` shows it. `POST /{id}/decision` approves it.
 3. After L2 approves, the request service calls the local provisioning service. Its sample connector records a log entry, and the request becomes `ACTIVE`; audit and notification services record the result. No external system is provisioned by the sample connector.
 4. `GET /api/v1/audit/verify` walks the hash chain.
 

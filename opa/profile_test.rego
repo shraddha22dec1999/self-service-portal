@@ -6,16 +6,17 @@ import rego.v1
 
 test_roles if {
 	profile.role("shraddha") == "employee"
-	profile.role("sol_engg_lead") == "l1"
-	profile.role("manpreet") == "l2"
+	profile.role("sol_engg_lead") == "employee"
+	profile.role("manpreet") == "l1"
+	profile.role("amit") == "l2"
 	profile.role("super_admin_1") == "admin"
 }
 
 test_menus_follow_role if {
 	profile.menus("shraddha") == ["catalog", "details", "requests", "notifications"]
-	"approvals" in profile.menus("sol_engg_lead")
-	not "opa" in profile.menus("sol_engg_lead")
-	"opa" in profile.menus("manpreet")
+	"approvals" in profile.menus("manpreet")
+	not "opa" in profile.menus("manpreet")
+	"opa" in profile.menus("amit")
 	profile.menus("super_admin_1") == profile.menus_all
 }
 
@@ -23,13 +24,13 @@ test_profile_for_employee if {
 	p := profile.profile with input as {"user": "shraddha"}
 	p.teams == ["App Engg"]
 	p.team_ids == ["app_engg"]
-	p.approvers == {"L1": ["sol_engg_lead"], "L2": ["manpreet"]}
+	p.approvers == {"L1": ["manpreet"], "L2": ["amit"]}
 	p.billing == false
 	p.known
 }
 
 test_billing_for_approvers_only if {
-	approval.allow with input as {"action": "view_billing", "user": "sol_engg_lead"}
+	approval.allow with input as {"action": "view_billing", "user": "manpreet"}
 	not approval.allow with input as {"action": "view_billing", "user": "shraddha"}
 }
 

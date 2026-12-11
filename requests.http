@@ -40,33 +40,33 @@ X-User: shraddha
 
 ### Requests waiting for the L1 approver
 GET {{gw}}/api/v1/requests?scope=approvals
-X-User: sol_engg_lead
+X-User: manpreet
 
 ### Full detail of one request
 GET {{gw}}/api/v1/requests/REQ-1001
-X-User: sol_engg_lead
+X-User: manpreet
 
 ### Approve (L1)
 POST {{gw}}/api/v1/requests/REQ-1001/decision
-X-User: sol_engg_lead
+X-User: manpreet
 Content-Type: application/json
 
 { "decision": "APPROVED", "comment": "Fine for one month" }
 
 ### Approve (L2). After this the request becomes ACTIVE.
 POST {{gw}}/api/v1/requests/REQ-1001/decision
-X-User: manpreet
+X-User: amit
 Content-Type: application/json
 
 { "decision": "APPROVED" }
 
 ### Activity of one request
 GET {{gw}}/api/v1/requests/REQ-1001/activity
-X-User: sol_engg_lead
+X-User: manpreet
 
 ### Delegate a waiting step
 POST {{gw}}/api/v1/requests/REQ-1001/delegate
-X-User: sol_engg_lead
+X-User: manpreet
 Content-Type: application/json
 
 { "to": "aman" }
