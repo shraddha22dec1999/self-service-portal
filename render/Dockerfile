@@ -13,7 +13,7 @@
 #     --build-context notification-service=../notification-service \
 #     --build-context self-service-portal-ui=../self-service-portal-ui .
 
-ARG GIT_REF=feature/updateSelfServicePortal
+ARG GIT_REF=main
 ARG GIT_BASE=https://github.com/shraddha22dec1999
 
 FROM alpine:3.22 AS clone
