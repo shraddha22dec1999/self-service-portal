@@ -39,12 +39,14 @@ class BffController {
     private final Opa opa;
     private final CurrentUser currentUser;
     private final ObjectMapper json;
+    private final AuditEvents audit;
 
-    BffController(Downstream svc, Opa opa, CurrentUser currentUser, ObjectMapper json) {
+    BffController(Downstream svc, Opa opa, CurrentUser currentUser, ObjectMapper json, AuditEvents audit) {
         this.svc = svc;
         this.opa = opa;
         this.currentUser = currentUser;
         this.json = json;
+        this.audit = audit;
     }
 
     // ---- catalogue screens --------------------------------------------------------
@@ -237,10 +239,7 @@ class BffController {
                             }
                             String state = change.away() ? "away" : "available";
                             return opa.put("platform/inactive", inactive)
-                                    .then(send(svc.audit, HttpMethod.POST, b -> b.path("/internal/audit").build(), null,
-                                            Map.of("actor", user, "action", "approver." + state, "requestId", "",
-                                                    "message", target + " marked " + state))
-                                            .onErrorResume(e -> Mono.empty()))
+                                    .then(audit.publish(user, "approver." + state, target + " marked " + state))
                                     .then(send(svc.requests, HttpMethod.POST,
                                             b -> b.path("/api/v1/requests/internal/reroute").build(), null, Map.of()))
                                     .map(r -> r.path("rerouted").asInt(0));

@@ -3,6 +3,14 @@ server:
 spring:
   application:
     name: self-service-portal-bff
+  # The BFF publishes audit events (approver availability changes) to Kafka.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
   cloud:
     gateway:
       globalcors:
@@ -11,8 +19,9 @@ spring:
             allowedOrigins: ${UI_ORIGIN:http://127.0.0.1:5174}
             allowedMethods: [GET, POST, PUT, DELETE, OPTIONS]
             allowedHeaders: "*"
-      # Proxy routes. /internal paths are for service-to-service calls only: InternalAccessFilter
-      # answers 404 unless the caller sends the shared X-Internal-Token.
+      # Proxy routes. /internal paths are for service-to-service reads only: InternalAccessFilter
+      # answers 404 unless the caller sends the shared X-Internal-Token. Writes between services
+      # (audit, notifications, provisioning) go through Kafka, not the BFF.
       routes:
         - id: catalog
           uri: ${portal.services.catalog}
@@ -25,7 +34,7 @@ spring:
         - id: provisioning
           uri: ${portal.services.provisioning}
           predicates:
-            - Path=/api/v1/provisioning/**,/internal/provisioning/**
+            - Path=/api/v1/provisioning/**
         - id: audit
           uri: ${portal.services.audit}
           predicates:
@@ -33,7 +42,38 @@ spring:
         - id: notifications
           uri: ${portal.services.notification}
           predicates:
-            - Path=/api/v1/notifications/**,/internal/notifications/**
+            - Path=/api/v1/notifications/**
+        # OpenAPI documents of the services, for the Swagger UI at /swagger-ui.html.
+        - id: docs-catalog
+          uri: ${portal.services.catalog}
+          predicates:
+            - Path=/docs/catalog-service
+          filters:
+            - SetPath=/v3/api-docs
+        - id: docs-request
+          uri: ${portal.services.request}
+          predicates:
+            - Path=/docs/request-service
+          filters:
+            - SetPath=/v3/api-docs
+        - id: docs-provisioning
+          uri: ${portal.services.provisioning}
+          predicates:
+            - Path=/docs/provisioning-service
+          filters:
+            - SetPath=/v3/api-docs
+        - id: docs-audit
+          uri: ${portal.services.audit}
+          predicates:
+            - Path=/docs/audit-service
+          filters:
+            - SetPath=/v3/api-docs
+        - id: docs-notification
+          uri: ${portal.services.notification}
+          predicates:
+            - Path=/docs/notification-service
+          filters:
+            - SetPath=/v3/api-docs
 
 portal:
   # The BFF asks OPA for profiles (role, menus), availability and admin checks.
@@ -57,7 +97,42 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  info:
+    java:
+      enabled: true
+    os:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# One Swagger UI for the whole portal: http://127.0.0.1:8090/swagger-ui.html. Pick a service in the
+# top-right list. "Try it out" calls go through the BFF like the UI's do; in local mode fill in X-User.
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
+    urls-primary-name: bff
+    urls:
+      - name: bff
+        url: /v3/api-docs
+      - name: catalog-service
+        url: /docs/catalog-service
+      - name: request-service
+        url: /docs/request-service
+      - name: provisioning-service
+        url: /docs/provisioning-service
+      - name: audit-service
+        url: /docs/audit-service
+      - name: notification-service
+        url: /docs/notification-service
 ---
 spring:
   config:
@@ -68,6 +143,19 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${OIDC_ISSUER_URI}
+management:
+  endpoint:
+    health:
+      show-details: when-authorized
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
 portal:
   # No default outside local development: startup fails if INTERNAL_TOKEN is not set.
   internal-token: ${INTERNAL_TOKEN}
