@@ -32,11 +32,14 @@ public class AccessFilter implements GlobalFilter, Ordered {
     private final byte[] internalToken;
     private final CurrentUser currentUser;
     private final Opa opa;
+    private final boolean basicAuthEnabled;
 
-    public AccessFilter(@Value("${portal.internal-token:}") String internalToken, CurrentUser currentUser, Opa opa) {
+    public AccessFilter(@Value("${portal.internal-token:}") String internalToken, CurrentUser currentUser, Opa opa,
+                       @Value("${portal.access.basic.enabled:false}") boolean basicAuthEnabled) {
         this.internalToken = internalToken.getBytes(StandardCharsets.UTF_8);
         this.currentUser = currentUser;
         this.opa = opa;
+        this.basicAuthEnabled = basicAuthEnabled;
     }
 
     static boolean isAdminOnly(String path) {
@@ -54,24 +57,31 @@ public class AccessFilter implements GlobalFilter, Ordered {
             if (!validToken(request.getHeaders().getFirst(INTERNAL_TOKEN_HEADER))) {
                 return reject(exchange, HttpStatus.NOT_FOUND);
             }
-            // A service call acts for no user. Do not pass on the shared secret either.
+            // Drop caller-supplied headers; Gateway adds the server-side service token to the route.
             return chain.filter(withHeaders(exchange, h -> {
                 h.remove("X-User");
                 h.remove(INTERNAL_TOKEN_HEADER);
+                h.remove(HttpHeaders.AUTHORIZATION);
             }));
         }
         boolean adminOnly = isAdminOnly(request.getURI().getPath());
+        ServerWebExchange userExchange = withHeaders(exchange, h -> {
+            h.remove(INTERNAL_TOKEN_HEADER);
+            if (basicAuthEnabled) {
+                h.remove(HttpHeaders.AUTHORIZATION);
+            }
+        });
         if (!currentUser.authEnabled() && !adminOnly) {
-            return chain.filter(exchange);
+            return chain.filter(userExchange);
         }
-        return currentUser.of(exchange).flatMap(user -> {
+        return currentUser.of(userExchange).flatMap(user -> {
             if (user.isBlank()) {
-                return reject(exchange, HttpStatus.UNAUTHORIZED);
+                return reject(userExchange, HttpStatus.UNAUTHORIZED);
             }
             Mono<Boolean> allowed = adminOnly ? opa.allow(Map.of("action", "admin", "user", user)) : Mono.just(true);
-            return allowed.flatMap(ok -> !ok ? reject(exchange, HttpStatus.FORBIDDEN)
-                    : currentUser.authEnabled() ? chain.filter(withHeaders(exchange, h -> h.set("X-User", user)))
-                    : chain.filter(exchange));
+            return allowed.flatMap(ok -> !ok ? reject(userExchange, HttpStatus.FORBIDDEN)
+                    : currentUser.authEnabled() ? chain.filter(withHeaders(userExchange, h -> h.set("X-User", user)))
+                    : chain.filter(userExchange));
         });
     }
 
