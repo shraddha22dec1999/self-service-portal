@@ -1,8 +1,9 @@
 # Self Service Portal: BFF
 
 This repository is the **backend for frontend (BFF)** of the self service access portal. It is the
-only entry point: the React UI calls only the BFF, and the microservices also call each other only
-through the BFF. It also holds the OPA policies and the local Compose stack.
+only entry point: the React UI calls only the BFF. The microservices read from each other through
+the BFF and send everything else (audit, notifications, provisioning) as events on Kafka. It also
+holds the OPA policies and the local Compose stack.
 
 Each microservice is its own repository, checked out next to this one:
 
@@ -14,18 +15,25 @@ Each microservice is its own repository, checked out next to this one:
 | `../provisioning-service` | 8083 | Gives and removes access through connectors, expiry job, publishes approved OPA changes |
 | `../audit-service` | 8084 | Append-only hash-chained log, verify, CSV export, counts |
 | `../notification-service` | 8085 | Stores notifications per person |
-| `../portal-common` | library | Error format, OPA client, BFF client, audit and notification sender. Installed into Maven, used by every service |
+| `../portal-common` | library | Error format, OPA client, BFF client, Kafka event contract and publisher. Installed into Maven, used by every service |
 | `../self-service-portal-ui` | 5174 | React UI, one module per microservice |
 | `opa` (in this repo) | 8181 | Policies in `opa/` (`approval.rego`, `hierarchy.rego`, `profile.rego`, `data.json`) |
+| `kafka` (Compose) | 9092 on host (`kafka:19092` in Compose) | Event bus between the services (single-node, KRaft) |
 
-Java 21, Spring Boot 3.3, Spring Cloud Gateway, H2 in-memory, OPA 1.22.4.
+Java 21, Spring Boot 3.3, Spring Cloud Gateway, Spring for Apache Kafka, Kafka 3.9, H2 in-memory, OPA 1.22.4.
 
 ```
 Browser ──> BFF ──> catalog / request / provisioning / audit / notification
              ▲                     │
-             └─── /internal ───────┘   service-to-service calls go back through the BFF
-                                       (request -> catalog, request -> provisioning,
-                                        every service -> audit + notification)
+             └─── /internal ───────┘   service-to-service reads go back through the BFF
+                                       (request -> catalog, request -> audit activity)
+
+Kafka (events, JSON, at least once; consumers drop duplicates by eventId):
+  portal.audit                    every service + BFF  ──> audit-service
+  portal.notifications            request, provisioning ──> notification-service
+  portal.provisioning.requested   request-service      ──> provisioning-service
+  portal.provisioning.completed   provisioning-service ──> request-service (PROVISIONING -> ACTIVE / FAILED)
+  <topic>.DLT                     messages that still fail after 5 retries
 services ──> OPA (policy decisions, called directly)
 BFF ──> OPA (profile: role, menus, approvers; admin and billing checks; availability)
 ```
@@ -38,6 +46,15 @@ call carries the shared secret `X-Internal-Token` (`INTERNAL_TOKEN`, the same va
 every service). Without it the answer is `404`, so a browser can never reach them. The BFF removes
 the token and any `X-User` before forwarding an internal call.
 
+Writes between services are Kafka events, not HTTP calls. The topics and payloads are in
+`../portal-common` (`events` package and its README). Events are sent after the database commit,
+so a rolled-back change never produces one. To watch them locally:
+
+```sh
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:19092 --topic portal.audit --from-beginning
+```
+
 ## Run the whole application
 
 You need Docker Desktop running and every repository checked out side by side (see the layout
@@ -48,7 +65,7 @@ under "Run the backend").
    cd ~/Downloads/self-service-portal
    ```
 
-2. **Build and start every backend service.** That's OPA, the BFF, and the catalog, request,
+2. **Build and start every backend service.** That's OPA, Kafka, the BFF, and the catalog, request,
    provisioning, audit and notification services. Use the same command again after changing any
    service's code.
    ```sh
@@ -178,10 +195,51 @@ deployment. The Product sample employees are Shraddha (`shraddha`), Aman (`aman`
 their L2 approver. Team membership and approval roles come from `opa/data.json`.
 
 Without Docker: install the shared library once with `mvn install` in `../portal-common`, start
-OPA (`opa run --server --addr=0.0.0.0:8181 opa/`), the BFF with `mvn spring-boot:run` here, and
+OPA (`opa run --server --addr=0.0.0.0:8181 opa/`), Kafka on `localhost:9092` (for example
+`docker compose up -d kafka`), the BFF with `mvn spring-boot:run` here, and
 each service with `mvn spring-boot:run` in its own folder. The defaults already point the services
 at the BFF on `http://localhost:8080` and the BFF at the services on ports 8081 to 8085. The
 default Spring profile uses an in-memory H2 database.
+
+## API docs, health and code quality
+
+**Swagger UI:** http://127.0.0.1:8090/swagger-ui.html. One page for the whole portal: pick `bff` or
+a service in the list at the top right. Each service publishes its own OpenAPI document
+(`/v3/api-docs`, springdoc); the BFF serves them at `/docs/<service>` so the browser never needs
+the services' ports. "Try it out" calls go through the BFF, the same way the UI's calls do. In
+local mode, fill in `X-User`. `/internal` endpoints are not listed because the BFF blocks them.
+Swagger is off under the `sso` profile; set `SWAGGER_ENABLED=false` on the services in production.
+
+**Actuator**, on every service and the BFF:
+
+| Endpoint | What |
+| --- | --- |
+| `/actuator/health` | Overall status with details: database, disk, and `kafka` (broker reachable, cluster id) |
+| `/actuator/health/liveness`, `/actuator/health/readiness` | Probes. Compose healthchecks use readiness, and the BFF starts once every service is ready |
+| `/actuator/info` | Build version and time, Java and OS |
+| `/actuator/metrics`, `/actuator/prometheus` | Micrometer metrics (HTTP, JVM, Kafka consumer/producer, DB pool), tagged `application=<name>` |
+
+From the host only the BFF's are reachable (http://127.0.0.1:8090/actuator/health). For a service, run:
+`docker compose exec request-service curl -s localhost:8082/actuator/health`. Under the `sso` profile
+the BFF exposes only `health` and `info`, and shows health details only to signed-in users.
+The Kafka health check is not part of readiness: events are best effort, so a broker outage does
+not take a service out of rotation.
+
+**SonarQube** (static analysis and test coverage via JaCoCo):
+
+```sh
+docker compose --profile sonar up -d sonarqube   # http://127.0.0.1:9000, admin / admin, then change it
+# My Account > Security > Generate a "Global Analysis" token, then:
+SONAR_TOKEN=squ_... ./sonar-scan.sh               # every repository, UI included
+SONAR_TOKEN=squ_... ./sonar-scan.sh request-service
+```
+
+`sonar-scan.sh` needs only Docker: Maven and the scanner run in containers on the Compose network.
+SonarQube needs about 2 GB of memory. If Docker Desktop has 8 GB or less, stop the portal stack
+while scanning (`docker compose stop`), or SonarQube's search engine may be killed mid-scan.
+In CI, each repository runs the analysis after its tests when it has a `SONAR_TOKEN` secret and a
+`SONAR_HOST_URL` variable (Settings > Secrets and variables > Actions). Without them the step is
+skipped. Coverage is low today: most services have only a few unit tests.
 
 ## Frontend
 
@@ -249,9 +307,12 @@ The other services trust the BFF, so do not publish their ports. Keep them on th
 Read this before going live.
 
 - **Connectors only write a log line.** `provisioning-service/.../Connectors.java`. Put the real call to GitHub, Microsoft Graph, Atlassian or your cloud IAM in `grant` and `revoke`.
-- **REST between services, not Kafka.** `EventPublisher` in `portal-common` is the one place to change when you add Kafka.
+- **Kafka is a single local broker with no auth.** In production use a managed cluster with TLS/SASL (`spring.kafka.*` settings), set `portal.kafka.replication-factor` to 3, and watch the `.DLT` topics.
+- **Events are sent after commit, not through an outbox.** If the broker is down at that moment an audit entry or notification is lost (logged as a warning). The provisioning hand-over is re-sent until it gets a result, so it is not lost.
+- **A revocation does not change the request status.** Provisioning publishes `REVOKED`, but requests have no revoked status yet; add one and handle it in `RequestService.onProvisioningCompleted`.
 - **Services do not check `X-Internal-Token` themselves.** Only the BFF does. They rely on not being reachable from outside the private network.
-- **Notifications are stored, not emailed.** Add a sender in `NotificationController`.
+- **Notifications are stored, not emailed.** Add a sender in `NotificationEventListener`.
+- **Swagger and actuator are open in local mode.** Before production, set `SWAGGER_ENABLED=false`, keep the services' ports private, and scrape `/actuator/prometheus` from inside the network only.
 - **Database schema is created by Hibernate** (`ddl-auto: update`). Switch to Flyway before production.
 - **Billing figures are sample data** stored in catalog-service. Connect a real cost source before relying on them.
 - **Seed data** in `catalog-service/.../SeedData.java` is sample data. Delete it when you load real catalogues.
