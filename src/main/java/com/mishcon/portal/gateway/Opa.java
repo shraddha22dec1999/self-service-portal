@@ -15,8 +15,17 @@ import reactor.core.publisher.Mono;
 public class Opa {
     private final WebClient http;
 
-    Opa(WebClient.Builder builder, @Value("${portal.opa.url}") String url) {
-        this.http = builder.clone().baseUrl(url).build();
+    Opa(WebClient.Builder builder, @Value("${portal.opa.url}") String url,
+        @Value("${OPA_AUTH_USERNAME:}") String username,
+        @Value("${OPA_AUTH_PASSWORD:}") String password) {
+        WebClient.Builder client = builder.clone().baseUrl(url);
+        if (!username.isBlank() || !password.isBlank()) {
+            if (username.isBlank() || password.isBlank()) {
+                throw new IllegalStateException("OPA_AUTH_USERNAME and OPA_AUTH_PASSWORD must be set together");
+            }
+            client.defaultHeaders(headers -> headers.setBasicAuth(username, password));
+        }
+        this.http = client.build();
     }
 
     /** Role, team, effective approvers, menus, availability and billing access for a person. */
