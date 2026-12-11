@@ -173,7 +173,7 @@ Do not expose the H2 console beyond localhost or enable it in a shared/productio
 
 The backend's local mode has no SSO. The standalone React UI sends its selected sample identity as
 `X-User`; this mode is for local development only and is not suitable for a shared or production
-deployment. The App Engg sample employees are Shraddha (`shraddha`), Aman (`aman`), Deepesh
+deployment. The Product sample employees are Shraddha (`shraddha`), Aman (`aman`), Deepesh
 (`deepesh`) and Shreya (`shreya`). Manpreet (`manpreet`) is their L1 approver and Amit (`amit`) is
 their L2 approver. Team membership and approval roles come from `opa/data.json`.
 

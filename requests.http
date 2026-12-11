@@ -28,7 +28,7 @@ Content-Type: application/json
   "capability": "Grant repository access",
   "option": "Read access",
   "justification": "Need to review the payments repository",
-  "backupOwner": "aman",
+  "backupOwner": "amit",
   "permanent": false,
   "months": 1,
   "days": 0
@@ -93,5 +93,5 @@ Content-Type: application/json
   "backupOwner": "manpreet",
   "permanent": true,
   "opaPath": "catalogs/app_engg_catalogue",
-  "opaValue": { "team": "app_engg", "creator": "sol_engg_lead", "visible_to": ["App Engg", "Sol Engg"] }
+  "opaValue": { "team": "app_engg", "creator": "sol_engg_lead", "visible_to": ["Product", "Sol Engg"] }
 }

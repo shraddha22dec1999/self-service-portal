@@ -34,7 +34,7 @@
       ]
     },
     "app_engg": {
-      "name": "App Engg",
+      "name": "Product",
       "l1": [
         "manpreet"
       ],
@@ -54,7 +54,7 @@
       "team": "app_engg",
       "creator": "sol_engg_lead",
       "visible_to": [
-        "App Engg"
+        "Product"
       ],
       "approvers": [
         "manpreet",
@@ -65,7 +65,7 @@
       "team": "sol_engg",
       "creator": "amit",
       "visible_to": [
-        "App Engg",
+        "Product",
         "Sol Engg"
       ],
       "approvers": [

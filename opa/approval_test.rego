@@ -141,7 +141,7 @@ test_catalogue_approver_and_team_visibility if {
 
 # Changing OPA data is what makes a catalogue visible to another team.
 test_widening_visible_to_shows_catalogue if {
-	approval.permitted with input as {"action": "view_catalog", "user": "manpreet", "catalog": "app_engg_catalogue"} with data.catalogs.app_engg_catalogue.visible_to as ["App Engg", "Manpreet"] with data.catalogs.app_engg_catalogue.approvers as []
+	approval.permitted with input as {"action": "view_catalog", "user": "manpreet", "catalog": "app_engg_catalogue"} with data.catalogs.app_engg_catalogue.visible_to as ["Product", "Manpreet"] with data.catalogs.app_engg_catalogue.approvers as []
 }
 
 test_super_admin_sees_every_catalogue if {
