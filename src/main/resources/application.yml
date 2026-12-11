@@ -87,6 +87,8 @@ portal:
     notification: ${NOTIFICATION_URL:http://localhost:8085}
   # Shared secret the services send on /internal calls. Must match INTERNAL_TOKEN on every service.
   internal-token: ${INTERNAL_TOKEN:local-dev-internal-token}
+  kafka:
+    enabled: ${KAFKA_ENABLED:true}
   auth:
     # false: local development. The caller sends X-User itself. Never use in production.
     # true : every call needs a valid SSO token. X-User is set from the token.

@@ -26,15 +26,21 @@ class AuditEvents {
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper json;
     private final String source;
+    private final boolean enabled;
 
     AuditEvents(KafkaTemplate<String, String> kafka, ObjectMapper json,
-                @Value("${spring.application.name:self-service-portal-bff}") String source) {
+                @Value("${spring.application.name:self-service-portal-bff}") String source,
+                @Value("${portal.kafka.enabled:true}") boolean enabled) {
         this.kafka = kafka;
         this.json = json;
         this.source = source;
+        this.enabled = enabled;
     }
 
     Mono<Void> publish(String actor, String action, String message) {
+        if (!enabled) {
+            return Mono.empty();
+        }
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("eventId", UUID.randomUUID().toString());
         event.put("occurredAt", Instant.now());

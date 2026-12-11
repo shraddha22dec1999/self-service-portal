@@ -1,0 +1,18 @@
+services:
+  # The whole portal in one container: see render/Dockerfile. The image clones the other
+  # repositories at the GIT_REF build argument (default feature/updateSelfServicePortal).
+  - type: web
+    name: self-service-portal
+    runtime: docker
+    repo: https://github.com/shraddha22dec1999/self-service-portal
+    branch: feature/updateSelfServicePortal
+    region: singapore
+    plan: standard
+    dockerfilePath: ./render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORTAL_ACCESS_USERNAME
+        value: portal-demo
+      - key: PORTAL_ACCESS_PASSWORD
+        generateValue: true
