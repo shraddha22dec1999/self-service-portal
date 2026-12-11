@@ -1,15 +1,11 @@
 server:
-  port: ${PORT:8080}
+  port: 8080
 spring:
   application:
     name: self-service-portal-bff
   # The BFF publishes audit events (approver availability changes) to Kafka.
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    listener:
-      auto-startup: ${KAFKA_LISTENER_ENABLED:true}
-    admin:
-      auto-create: ${KAFKA_ADMIN_AUTO_CREATE:true}
     producer:
       acks: all
       properties:
@@ -17,8 +13,6 @@ spring:
         max.block.ms: 5000
   cloud:
     gateway:
-      default-filters:
-        - AddRequestHeader=X-Internal-Token, ${portal.internal-token}
       globalcors:
         cors-configurations:
           '[/**]':
@@ -100,9 +94,6 @@ portal:
     # true : every call needs a valid SSO token. X-User is set from the token.
     enabled: ${AUTH_ENABLED:false}
     user-claim: ${AUTH_USER_CLAIM:preferred_username}
-  access:
-    basic:
-      enabled: ${PORTAL_ACCESS_BASIC_ENABLED:false}
 
 management:
   endpoints:
@@ -113,7 +104,7 @@ management:
     health:
       probes:
         enabled: true
-      show-details: ${MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS:always}
+      show-details: always
   info:
     java:
       enabled: true

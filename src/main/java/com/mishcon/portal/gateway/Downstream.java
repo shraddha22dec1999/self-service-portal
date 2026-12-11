@@ -29,17 +29,12 @@ public class Downstream {
                @Value("${portal.services.request}") String requestUrl,
                @Value("${portal.services.provisioning}") String provisioningUrl,
                @Value("${portal.services.audit}") String auditUrl,
-               @Value("${portal.services.notification}") String notificationUrl,
-               @Value("${portal.internal-token}") String internalToken) {
-        this.catalog = client(builder, catalogUrl, internalToken);
-        this.requests = client(builder, requestUrl, internalToken);
-        this.provisioning = client(builder, provisioningUrl, internalToken);
-        this.audit = client(builder, auditUrl, internalToken);
-        this.notifications = client(builder, notificationUrl, internalToken);
-    }
-
-    private static WebClient client(WebClient.Builder builder, String url, String internalToken) {
-        return builder.clone().baseUrl(url).defaultHeader("X-Internal-Token", internalToken).build();
+               @Value("${portal.services.notification}") String notificationUrl) {
+        this.catalog = builder.clone().baseUrl(catalogUrl).build();
+        this.requests = builder.clone().baseUrl(requestUrl).build();
+        this.provisioning = builder.clone().baseUrl(provisioningUrl).build();
+        this.audit = builder.clone().baseUrl(auditUrl).build();
+        this.notifications = builder.clone().baseUrl(notificationUrl).build();
     }
 
     /** GET. {@code user} may be null for calls that act for no user. */
