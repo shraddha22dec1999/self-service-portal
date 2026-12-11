@@ -22,7 +22,7 @@ test_menus_follow_role if {
 
 test_profile_for_employee if {
 	p := profile.profile with input as {"user": "shraddha"}
-	p.teams == ["App Engg"]
+	p.teams == ["Product"]
 	p.team_ids == ["app_engg"]
 	p.approvers == {"L1": ["manpreet"], "L2": ["amit"]}
 	p.billing == false
