@@ -127,7 +127,7 @@ services:
       OPA_URL: http://opa:8181
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       AUTH_ENABLED: "false"
-      UI_ORIGIN: http://127.0.0.1:5174
+      UI_ORIGIN: http://127.0.0.1:5174,http://localhost:5174
     depends_on:
       opa:
         condition: service_started
