@@ -36,10 +36,10 @@
     "app_engg": {
       "name": "App Engg",
       "l1": [
-        "sol_engg_lead"
+        "manpreet"
       ],
       "l2": [
-        "manpreet"
+        "amit"
       ],
       "members": [
         "shraddha",
@@ -57,8 +57,8 @@
         "App Engg"
       ],
       "approvers": [
-        "sol_engg_lead",
-        "manpreet"
+        "manpreet",
+        "amit"
       ]
     },
     "cloud_catalogue": {

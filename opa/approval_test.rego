@@ -7,14 +7,14 @@ import rego.v1
 # ---- L1 and L2 come from the registered team --------------------------------
 
 test_l1_l2_for_app_engg_members if {
-	hierarchy.l1("shraddha") == ["sol_engg_lead"]
-	hierarchy.l2("shraddha") == ["manpreet"]
-	hierarchy.l1("aman") == ["sol_engg_lead"]
-	hierarchy.l2("aman") == ["manpreet"]
-	hierarchy.l1("deepesh") == ["sol_engg_lead"]
-	hierarchy.l2("deepesh") == ["manpreet"]
-	hierarchy.l1("shreya") == ["sol_engg_lead"]
-	hierarchy.l2("shreya") == ["manpreet"]
+	hierarchy.l1("shraddha") == ["manpreet"]
+	hierarchy.l2("shraddha") == ["amit"]
+	hierarchy.l1("aman") == ["manpreet"]
+	hierarchy.l2("aman") == ["amit"]
+	hierarchy.l1("deepesh") == ["manpreet"]
+	hierarchy.l2("deepesh") == ["amit"]
+	hierarchy.l1("shreya") == ["manpreet"]
+	hierarchy.l2("shreya") == ["amit"]
 }
 
 test_l1_l2_for_sol_engg_lead if {
@@ -25,21 +25,21 @@ test_l1_l2_for_sol_engg_lead if {
 # ---- Inactive approvers go one level up, then to the global super admins ----
 
 test_inactive_l1_goes_to_l2 if {
-	hierarchy.step_approvers("shraddha", "L1") == ["manpreet"] with data.platform.inactive as ["sol_engg_lead"]
+	hierarchy.step_approvers("shraddha", "L1") == ["amit"] with data.platform.inactive as ["manpreet"]
 }
 
 test_inactive_l1_and_l2_go_to_super_admins if {
-	hierarchy.step_approvers("shraddha", "L1") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["sol_engg_lead", "manpreet"]
+	hierarchy.step_approvers("shraddha", "L1") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["manpreet", "amit"]
 }
 
 test_inactive_l2_goes_to_super_admins if {
-	hierarchy.step_approvers("shraddha", "L2") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["manpreet"]
+	hierarchy.step_approvers("shraddha", "L2") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["amit"]
 }
 
 # ---- A manager joins: data change only, no policy change --------------------
 
 test_new_manager_joins_app_engg if {
-	hierarchy.l1("shraddha") == ["new_mgr", "sol_engg_lead"] with data.teams.app_engg.l1 as ["sol_engg_lead", "new_mgr"]
+	hierarchy.l1("shraddha") == ["manpreet", "new_mgr"] with data.teams.app_engg.l1 as ["manpreet", "new_mgr"]
 }
 
 # ---- A new team registers ----------------------------------------------------
@@ -62,15 +62,19 @@ test_registration_is_clean_for_current_data if {
 # ---- Approvals ---------------------------------------------------------------
 
 test_l1_can_approve if {
-	approval.permitted with input as {"action": "approve", "user": "sol_engg_lead", "requester": "shraddha", "step": "L1"}
+	approval.permitted with input as {"action": "approve", "user": "manpreet", "requester": "shraddha", "step": "L1"}
 }
 
 test_l2_cannot_approve_l1_step if {
-	not approval.permitted with input as {"action": "approve", "user": "manpreet", "requester": "shraddha", "step": "L1"}
+	not approval.permitted with input as {"action": "approve", "user": "amit", "requester": "shraddha", "step": "L1"}
 }
 
 test_l2_can_approve_l2_step if {
-	approval.permitted with input as {"action": "approve", "user": "manpreet", "requester": "shraddha", "step": "L2"}
+	approval.permitted with input as {"action": "approve", "user": "amit", "requester": "shraddha", "step": "L2"}
+}
+
+test_l1_cannot_approve_l2_step if {
+	not approval.permitted with input as {"action": "approve", "user": "manpreet", "requester": "shraddha", "step": "L2"}
 }
 
 test_no_self_approval if {
@@ -98,25 +102,25 @@ test_request_with_valid_backup_owner if {
 # ---- Delegation --------------------------------------------------------------
 
 test_approver_can_delegate_to_any_employee if {
-	approval.permitted with input as {"action": "delegate", "user": "sol_engg_lead", "requester": "shraddha", "step": "L1", "delegate_to": "aman"}
+	approval.permitted with input as {"action": "delegate", "user": "manpreet", "requester": "shraddha", "step": "L1", "delegate_to": "aman"}
 }
 
 test_non_approver_cannot_delegate if {
-	not approval.permitted with input as {"action": "delegate", "user": "aman", "requester": "shraddha", "step": "L1", "delegate_to": "manpreet"}
+	not approval.permitted with input as {"action": "delegate", "user": "aman", "requester": "shraddha", "step": "L1", "delegate_to": "amit"}
 }
 
 test_cannot_delegate_to_unknown_person if {
-	not approval.permitted with input as {"action": "delegate", "user": "sol_engg_lead", "requester": "shraddha", "step": "L1", "delegate_to": "stranger"}
+	not approval.permitted with input as {"action": "delegate", "user": "manpreet", "requester": "shraddha", "step": "L1", "delegate_to": "stranger"}
 }
 
 # ---- Visibility and catalogue rules -----------------------------------------
 
 test_backup_owner_can_view if {
-	approval.permitted with input as {"action": "view", "user": "aman", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["sol_engg_lead", "manpreet"]}}
+	approval.permitted with input as {"action": "view", "user": "aman", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["manpreet", "amit"]}}
 }
 
 test_unrelated_person_cannot_view if {
-	not approval.permitted with input as {"action": "view", "user": "amit", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["sol_engg_lead", "manpreet"]}}
+	not approval.permitted with input as {"action": "view", "user": "sol_engg_lead", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["manpreet", "amit"]}}
 }
 
 test_only_creator_adds_access if {
@@ -130,8 +134,8 @@ test_team_member_sees_own_catalogue if {
 	approval.permitted with input as {"action": "view_catalog", "user": "shraddha", "catalog": "app_engg_catalogue"}
 }
 
-test_other_team_cannot_see_catalogue if {
-	not approval.permitted with input as {"action": "view_catalog", "user": "amit", "catalog": "app_engg_catalogue"}
+test_catalogue_approver_and_team_visibility if {
+	approval.permitted with input as {"action": "view_catalog", "user": "amit", "catalog": "app_engg_catalogue"}
 	not approval.permitted with input as {"action": "view_catalog", "user": "manpreet", "catalog": "app_engg_catalogue"} with data.catalogs.app_engg_catalogue.approvers as []
 }
 
