@@ -43,8 +43,8 @@ BFF ──> OPA (profile: role, menus, approvers; admin and billing checks; avai
 Services find each other through one setting, `BFF_URL`. Internal endpoints live under
 `/internal/...` (and `/api/v1/catalogues/internal/...`). The BFF forwards those only when the
 call carries the shared secret `X-Internal-Token` (`INTERNAL_TOKEN`, the same value on the BFF and
-every service). Without it the answer is `404`. The BFF removes caller-supplied credentials and
-adds its server-side token when forwarding to a service.
+every service). Without it the answer is `404`, so a browser can never reach them. The BFF removes
+the token and any `X-User` before forwarding an internal call.
 
 Writes between services are Kafka events, not HTTP calls. The topics and payloads are in
 `../portal-common` (`events` package and its README). Events are sent after the database commit,
@@ -140,24 +140,6 @@ The Compose stack uses one H2 in-memory database per service. Requests, notifica
 events are cleared when the corresponding service restarts. The BFF is bound to localhost on
 port 8090 rather than 8080 to avoid conflicts with common local development servers. OPA and the
 individual services remain on the private Compose network.
-
-### Render free demo (reduced functionality)
-
-`render.yaml` defines the UI, BFF, five Java services and an authenticated OPA proxy on Render's
-free web-service plan. It uses the `main` branch in each repository.
-All public UI and API routes are protected by generated HTTP Basic credentials or a generated
-service token; the sample `X-User` picker is still only a demo identity, not SSO.
-
-The free plan cannot host the Kafka broker used by the full application. The Blueprint therefore
-disables Kafka publishing/listeners: audit events, notifications and automatic provisioning are
-unavailable. H2 and OPA runtime changes are transient and may reset when free services sleep or
-restart. This is for test data only, not production.
-
-To deploy, connect the eight GitHub repositories to Render, create a Blueprint from this repository
-and select `render.yaml`. Render generates the Basic Auth and service secrets; keep them in Render
-and do not paste them into chat. All eight services are in Singapore so their public HTTPS calls
-remain in one Render region. Free instances have limited shared monthly hours and may take about a
-minute to wake after inactivity.
 
 ### Inspect H2 databases (local development only)
 

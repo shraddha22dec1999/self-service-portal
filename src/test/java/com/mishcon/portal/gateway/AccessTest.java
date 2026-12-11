@@ -107,20 +107,18 @@ class AccessTest {
     }
 
     @Test
-    void internalCallsAreForwardedWithTheServiceTokenButWithoutAUser() {
+    void internalCallsAreForwardedWithoutTheSecretOrAUser() {
         web.get().uri("/api/v1/catalogues/internal/iam")
                 .header("X-Internal-Token", "test-token").header("X-User", "someone")
                 .exchange().expectStatus().isOk();
         Map<String, String> headers = seen.get("/api/v1/catalogues/internal/iam");
-        assertThat(headers).containsEntry("x-internal-token", "test-token").doesNotContainKey("x-user");
+        assertThat(headers).doesNotContainKeys("x-internal-token", "x-user");
     }
 
     @Test
     void uiCallsAreForwardedWithTheUser() {
         web.get().uri("/api/v1/notifications").header("X-User", "shraddha").exchange().expectStatus().isOk();
-        assertThat(seen.get("/api/v1/notifications"))
-                .containsEntry("x-user", "shraddha")
-                .containsEntry("x-internal-token", "test-token");
+        assertThat(seen.get("/api/v1/notifications")).containsEntry("x-user", "shraddha");
     }
 
     @Test
