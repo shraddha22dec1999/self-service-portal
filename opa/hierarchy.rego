@@ -35,9 +35,13 @@ l2(user) := sort(l2_set(user))
 
 # ---- Inactive approvers and escalation ---------------------------------------
 
+# People who have left (approved leaver requests). Never asked to approve, not employees.
+leavers := {x | some x in object.get(data.platform, "leavers", [])}
+
 active(list) := [x |
 	some x in list
 	not x in data.platform.inactive
+	not x in leavers
 ]
 
 # Who may act on a step for this requester.
@@ -68,7 +72,7 @@ approvers_all := {e |
 	some e in array.concat(team.l1, team.l2)
 }
 
-employees := (members_all | approvers_all) | {a | some a in data.platform.super_admins}
+employees := ((members_all | approvers_all) | {a | some a in data.platform.super_admins}) - leavers
 
 # Declared arrays per person, for the portal UI and audits.
 # Query: data.portal.hierarchy.chains

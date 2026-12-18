@@ -75,7 +75,7 @@ running they are reachable on the host as well:
 
 ## API endpoints
 
-All of these go through the BFF on port 8090. The BFF answers the `/api/v1/me` and
+All of these go through the BFF on port 8090. The BFF answers the `/api/v1/me`, `/api/v1/directory` and
 `/api/v1/bff/...` calls itself and forwards the rest to the service shown. Replace `{id}` with a real id,
 for example `REQ-1001` or `app_engg_catalogue`.
 
@@ -84,6 +84,7 @@ for example `REQ-1001` or `app_engg_catalogue`.
 | Method | URL | What it does |
 | --- | --- | --- |
 | GET | [http://localhost:8090/api/v1/me](http://localhost:8090/api/v1/me) | Your profile: role, menus, approvers (from OPA) |
+| GET | [http://localhost:8090/api/v1/directory](http://localhost:8090/api/v1/directory) | Everyone in the portal (sign-in list), with leavers marked, and the teams |
 | GET | [http://localhost:8090/api/v1/bff/dashboard](http://localhost:8090/api/v1/bff/dashboard) | Dashboard: catalogues, your requests, approvals, notifications |
 | GET | [http://localhost:8090/api/v1/bff/catalogues](http://localhost:8090/api/v1/bff/catalogues) | Catalogues you can see |
 | GET | [http://localhost:8090/api/v1/bff/catalogues/{id}/details](http://localhost:8090/api/v1/bff/catalogues/%7Bid%7D/details) | Catalogue details with team and tools |

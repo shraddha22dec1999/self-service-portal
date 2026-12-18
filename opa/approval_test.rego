@@ -161,3 +161,21 @@ test_stranger_cannot_approve if {
 test_delegate_cannot_approve_own_request if {
 	not approval.permitted with input as {"action": "approve", "user": "shraddha", "requester": "shraddha", "step": "L1", "delegates": ["shraddha"]}
 }
+
+test_leaver_l1_goes_to_l2 if {
+	hierarchy.step_approvers("shraddha", "L1") == ["amit"] with data.platform.leavers as ["manpreet"]
+}
+
+test_leaver_is_not_an_employee if {
+	not "shraddha" in hierarchy.employees with data.platform.leavers as ["shraddha"]
+}
+
+test_leaver_cannot_raise_a_request if {
+	not approval.allow with input as {"action": "request", "user": "shraddha", "backup_owner": "aman"}
+		with data.platform.leavers as ["shraddha"]
+}
+
+test_joiner_in_a_team_is_an_employee if {
+	"new_person" in hierarchy.employees with data.teams.app_engg.members as ["shraddha", "new_person"]
+}
+

@@ -265,6 +265,20 @@ this standalone UI does not yet include an OIDC sign-in flow.
 3. After L2 approves, the request service calls the local provisioning service. Its sample connector records a log entry, and the request becomes `ACTIVE`; audit and notification services record the result. No external system is provisioned by the sample connector.
 4. `GET /api/v1/audit/verify` walks the hash chain.
 
+## Joiners and leavers
+
+Both are cards in the Identity & Access catalogue. Only managers (L1 or L2) and platform admins can raise them, and
+they go through the normal L1 and L2 approval. Each takes a date: once approved, the request waits as `SCHEDULED`
+until that date, or runs straight away if the date is today. When it has run, the request is `COMPLETED`.
+
+- **Onboard a joiner**: name, job title, team and start date. Provisioning adds them to OPA's `people` and to the
+  team's members, so they appear in the sign-in list (`GET /api/v1/directory`), and gives them accounts and mailbox,
+  baseline groups and MFA.
+- **Offboard a leaver**: the employee and their last working day. Provisioning adds them to `platform.leavers`
+  (OPA no longer treats them as an employee or an approver), takes them off their teams and revokes every access
+  grant they hold (those requests become `REVOKED`). The request service cancels their open requests, moves
+  approvals waiting for them to the next approver and tells their L1 manager. A leaver who is signed in is signed out.
+
 ## APIs
 
 All paths are under `/api/v1` on the BFF.
