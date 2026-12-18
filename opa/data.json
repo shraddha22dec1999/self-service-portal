@@ -8,7 +8,46 @@
     "billing": [
       "l1",
       "l2"
-    ]
+    ],
+    "leavers": []
+  },
+  "people": {
+    "shraddha": {
+      "name": "Shraddha Srivastava",
+      "title": "Solution Engineer"
+    },
+    "aman": {
+      "name": "Aman",
+      "title": "Solution Engineer"
+    },
+    "deepesh": {
+      "name": "Deepesh",
+      "title": "Software Engineer"
+    },
+    "shreya": {
+      "name": "Shreya",
+      "title": "Solution Engineer"
+    },
+    "sol_engg_lead": {
+      "name": "Sol Engg Lead",
+      "title": "Engineering Lead"
+    },
+    "manpreet": {
+      "name": "Manpreet",
+      "title": "Senior Manager (L1)"
+    },
+    "amit": {
+      "name": "Amit",
+      "title": "CTO (L2)"
+    },
+    "super_admin_1": {
+      "name": "Platform Admin 1",
+      "title": "Platform Administrator"
+    },
+    "super_admin_2": {
+      "name": "Platform Admin 2",
+      "title": "Platform Administrator"
+    }
   },
   "teams": {
     "manpreet_org": {

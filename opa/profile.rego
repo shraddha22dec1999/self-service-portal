@@ -60,5 +60,6 @@ profile := {
 	"approver_for": approver_for(input.user),
 	"menus": menus(input.user),
 	"away": input.user in data.platform.inactive,
+	"left": input.user in hierarchy.leavers,
 	"billing": can_bill(input.user),
 }
