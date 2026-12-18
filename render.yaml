@@ -53,7 +53,7 @@ services:
       - key: PROVISIONING_URL
         value: https://portal-provisioning.onrender.com
       - key: AUDIT_URL
-        value: https://portal-audit.onrender.com
+        value: https://portal-audit-7m17.onrender.com
       - key: NOTIFICATION_URL
         value: https://portal-notification.onrender.com
   - type: web
