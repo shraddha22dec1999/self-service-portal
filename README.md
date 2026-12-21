@@ -20,7 +20,8 @@ Each microservice is its own repository, checked out next to this one:
 | `opa` (in this repo) | 8181 | Policies in `opa/` (`approval.rego`, `hierarchy.rego`, `profile.rego`, `data.json`) |
 | `kafka` (Compose) | 9092 on host (`kafka:19092` in Compose) | Event bus between the services (single-node, KRaft) |
 
-Java 21, Spring Boot 3.3, Spring Cloud Gateway, Spring for Apache Kafka, Kafka 3.9, H2 in-memory, OPA 1.22.4.
+Java 21, Spring Boot 3.3, Spring Cloud Gateway, Spring for Apache Kafka, Kafka 3.9, PostgreSQL 16,
+OPA 1.22.4.
 
 ```
 Browser ──> BFF ──> catalog / request / provisioning / audit / notification
@@ -112,8 +113,8 @@ under "Run the backend").
 - **Old menus or catalogues:** OPA is using old policies. Run `docker compose up -d --force-recreate`
   in `self-service-portal`.
 - **"Found another Vite dev process":** the UI is already running. Just open http://127.0.0.1:5174.
-- **Data disappeared after a restart:** this is expected, because the services keep their data in
-  memory only.
+- **Data disappeared after a restart:** check that the PostgreSQL `postgres-data` volume is still
+  present. Avoid `docker compose down -v` when you want to keep PostgreSQL data.
 
 ## Run the backend
 
@@ -136,57 +137,28 @@ context), and starts OPA, the BFF and the services. The BFF is available at http
 (set `BFF_PORT` to use another host port). Set `INTERNAL_TOKEN` to override the local
 development token.
 
-The Compose stack uses one H2 in-memory database per service. Requests, notifications and audit
-events are cleared when the corresponding service restarts. The BFF is bound to localhost on
-port 8090 rather than 8080 to avoid conflicts with common local development servers. OPA and the
-individual services remain on the private Compose network.
+The Compose stack uses a separate PostgreSQL database for each service, stored in the
+`postgres-data` Docker volume. The volume survives container restarts and `docker compose down`;
+`docker compose down -v` removes it and permanently deletes the stored data. PostgreSQL is bound
+to localhost on port 5432 by default; override `POSTGRES_PORT` if that port is in use. Set
+`DB_USER` and `DB_PASSWORD` to override the local development credentials. The BFF is bound to
+localhost on port 8090 rather than 8080 to avoid conflicts with common local development servers.
+OPA and the individual services remain on the private Compose network.
 
-### Inspect H2 databases (local development only)
+The first PostgreSQL startup creates the service databases and initializes the tables. The local
+Compose stack seeds the four sample catalogues, three request lifecycle examples, and their audit
+history when the corresponding databases are empty. Set `DEMO_DATA_ENABLED=false` to disable those
+local demo seeds. Existing database records are never replaced by the seeders.
 
-The H2 web console is disabled by default. To enable it for local inspection, apply the optional
-overlay. It enables H2's `web-allow-others` setting because Docker-forwarded browser traffic is
-treated as remote by H2, while each published service port remains bound to localhost only:
+### Inspect PostgreSQL
 
-```
-docker compose -f docker-compose.yml -f docker-compose.h2-console.yml up --build -d
-```
-
-This recreates the services, so their in-memory databases are reset. Open the console for the
-service you want to inspect:
-
-| Service | Console URL | JDBC URL |
-| --- | --- | --- |
-| Catalogue | http://127.0.0.1:18081/h2-console | `jdbc:h2:mem:catalog;DB_CLOSE_DELAY=-1` |
-| Requests | http://127.0.0.1:18082/h2-console | `jdbc:h2:mem:requests;DB_CLOSE_DELAY=-1` |
-| Provisioning | http://127.0.0.1:18083/h2-console | `jdbc:h2:mem:provisioning;DB_CLOSE_DELAY=-1` |
-| Audit | http://127.0.0.1:18084/h2-console | `jdbc:h2:mem:audit;DB_CLOSE_DELAY=-1` |
-| Notifications | http://127.0.0.1:18085/h2-console | `jdbc:h2:mem:notification;DB_CLOSE_DELAY=-1` |
-
-Use user `sa` and leave the password blank. Useful schema queries:
-
-The H2 login page may prefill `jdbc:h2:~/test`. Replace it with the service-specific JDBC URL
-from the table above. Leaving the default makes H2 look for a file database under the container's
-home directory (`/home/app/test`) instead of connecting to the portal's in-memory database.
-
-```sql
-SELECT TABLE_NAME
-FROM INFORMATION_SCHEMA.TABLES
-WHERE TABLE_SCHEMA = 'PUBLIC'
-ORDER BY TABLE_NAME;
-
-SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
-FROM INFORMATION_SCHEMA.COLUMNS
-WHERE TABLE_SCHEMA = 'PUBLIC'
-ORDER BY TABLE_NAME, ORDINAL_POSITION;
-```
-
-When finished, return to the normal Compose configuration:
+The database is bound to localhost on port 5432. For example, inspect catalogues with:
 
 ```
-docker compose -f docker-compose.yml up -d
+docker compose exec postgres psql -U portal -d catalog
 ```
 
-Do not expose the H2 console beyond localhost or enable it in a shared/production environment.
+Other service databases are named `requests`, `provisioning`, `audit`, and `notification`.
 
 The backend's local mode has no SSO. The standalone React UI sends its selected sample identity as
 `X-User`; this mode is for local development only and is not suitable for a shared or production
@@ -199,7 +171,8 @@ OPA (`opa run --server --addr=0.0.0.0:8181 opa/`), Kafka on `localhost:9092` (fo
 `docker compose up -d kafka`), the BFF with `mvn spring-boot:run` here, and
 each service with `mvn spring-boot:run` in its own folder. The defaults already point the services
 at the BFF on `http://localhost:8080` and the BFF at the services on ports 8081 to 8085. The
-default Spring profile uses an in-memory H2 database.
+services connect to PostgreSQL on `localhost:5432` by default. Start the Compose `postgres` service
+first so it creates the service databases.
 
 ## API docs, health and code quality
 
@@ -272,8 +245,8 @@ All paths are under `/api/v1` on the BFF.
 | Area | Calls |
 | --- | --- |
 | Me (BFF) | `GET /me`: id plus the OPA profile (role, teams, L1/L2 approvers, menus, away, billing) |
-| Aggregates (BFF) | `GET /bff/catalogues` (catalogues with their cards), `GET /bff/dashboard` (catalogues, my requests, my approvals, my notifications), `GET /bff/catalogues/{id}/details` (service details, team and roles, billing if OPA allows), `GET /bff/requests/{id}` (request, audit activity, provisioning jobs, catalogue, requester teams), `GET /bff/audit` (everything for super admins, otherwise only entries about you), `GET /bff/opa` (OPA data, needs the `opa` menu), `PUT /bff/availability/{user}` (`{"away": true}`; approvers for themselves, super admins for any approver; reroutes pending steps) |
-| Catalogue | `GET /catalogues`, `GET /catalogues/{id}`, `GET /catalogues/{id}/capabilities/{capId}`, `GET /catalogues/{id}/service-details`, `GET /catalogues/{id}/billing`, `POST /catalogues`, `POST /catalogues/{id}/capabilities`, `PUT /catalogues/{id}/tools` |
+| Aggregates (BFF) | `GET /bff/catalogues` (catalogues with their cards), `GET /bff/dashboard` (catalogues, my requests, my approvals, my notifications, generation time), `GET /bff/catalogues/{id}/details` (service details, team and roles, integration references, billing if OPA allows), `GET /bff/requests/{id}` (request, audit activity, provisioning jobs, catalogue, requester teams), `GET /bff/audit` (everything for super admins, otherwise only entries about you), `GET /bff/opa` (OPA data, needs the `opa` menu), `PUT /bff/availability/{user}` (`{"away": true}`; approvers for themselves, super admins for any approver; reroutes pending steps) |
+| Catalogue | `GET /catalogues`, `GET /catalogues/{id}`, `GET /catalogues/{id}/capabilities/{capId}`, `GET /catalogues/{id}/service-details`, `GET /catalogues/{id}/billing`, `POST /catalogues`, `POST /catalogues/{id}/capabilities`, `PUT /catalogues/{id}/tools`, `PUT /catalogues/{id}/integrations` |
 | Requests | `POST /requests`, `GET /requests?scope=mine\|approvals\|decided\|involved\|all`, `GET /requests/{id}`, `GET /requests/{id}/activity`, `POST /requests/{id}/decision`, `POST /requests/{id}/delegate`, `POST /requests/{id}/cancel` |
 | Provisioning | `GET /provisioning/jobs?requestId=`, `POST /provisioning/jobs/{id}/retry`, `POST /provisioning/revocations` |
 | Audit (super admins only) | `GET /audit`, `GET /audit/verify`, `GET /audit/export`, `GET /analytics/summary`. Other users use `GET /bff/audit` |
@@ -306,7 +279,7 @@ The other services trust the BFF, so do not publish their ports. Keep them on th
 
 Read this before going live.
 
-- **Connectors only write a log line.** `provisioning-service/.../Connectors.java`. Put the real call to GitHub, Microsoft Graph, Atlassian or your cloud IAM in `grant` and `revoke`.
+- **External connectors are not configured.** GitHub, Atlassian and cloud operations still use sample connectors. AD group operations update the local PostgreSQL inventory only; they do not call Active Directory, Intune, the workbook or PeopleHub. Replace the local directory adapter with a configured provider before using it for real access.
 - **Kafka is a single local broker with no auth.** In production use a managed cluster with TLS/SASL (`spring.kafka.*` settings), set `portal.kafka.replication-factor` to 3, and watch the `.DLT` topics.
 - **Events are sent after commit, not through an outbox.** If the broker is down at that moment an audit entry or notification is lost (logged as a warning). The provisioning hand-over is re-sent until it gets a result, so it is not lost.
 - **A revocation does not change the request status.** Provisioning publishes `REVOKED`, but requests have no revoked status yet; add one and handle it in `RequestService.onProvisioningCompleted`.
@@ -314,8 +287,7 @@ Read this before going live.
 - **Notifications are stored, not emailed.** Add a sender in `NotificationEventListener`.
 - **Swagger and actuator are open in local mode.** Before production, set `SWAGGER_ENABLED=false`, keep the services' ports private, and scrape `/actuator/prometheus` from inside the network only.
 - **Database schema is created by Hibernate** (`ddl-auto: update`). Switch to Flyway before production.
-- **Billing figures are sample data** stored in catalog-service. Connect a real cost source before relying on them.
-- **Seed data** in `catalog-service/.../SeedData.java` is sample data. Delete it when you load real catalogues.
+- **Billing data must be configured** before relying on catalogue cost summaries.
 - **Local sign-in is a development identity picker, not authentication.** Configure OIDC before exposing the portal beyond localhost.
 
 ## Repositories and CI

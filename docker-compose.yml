@@ -1,5 +1,5 @@
-# Local stack: OPA, Kafka, the BFF (this repository) and the five portal microservices, plus an
-# optional SonarQube (profile "sonar"). Swagger UI for everything: http://127.0.0.1:8090/swagger-ui.html
+# Local stack: OPA, Kafka, PostgreSQL, the BFF (this repository) and the five portal microservices,
+# plus an optional SonarQube (profile "sonar"). Swagger UI: http://127.0.0.1:8090/swagger-ui.html
 # Each microservice is its own repository, checked out next to this one:
 #   ../portal-common  ../catalog-service  ../request-service  ../provisioning-service
 #   ../audit-service  ../notification-service
@@ -14,6 +14,8 @@ name: self-service-portal
 x-service: &service
   restart: unless-stopped
   depends_on:
+    postgres:
+      condition: service_healthy
     opa:
       condition: service_started
     kafka:
@@ -23,6 +25,9 @@ x-service: &service
     BFF_URL: http://bff:8080
     KAFKA_BOOTSTRAP_SERVERS: kafka:19092
     INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token}
+    DB_HOST: postgres
+    DB_USER: ${DB_USER:-portal}
+    DB_PASSWORD: ${DB_PASSWORD:-portal}
 
 # Spring Boot actuator readiness: each service and the BFF report healthy once they can serve.
 x-healthcheck: &healthcheck
@@ -43,8 +48,7 @@ services:
     restart: unless-stopped
 
   # Single-node Kafka in KRaft mode (no ZooKeeper). Containers use kafka:19092, the host uses
-  # 127.0.0.1:9092. Topics are created by the services on start-up. Not persisted: like the
-  # in-memory H2 databases, events are gone when the container is removed.
+  # 127.0.0.1:9092. Topics are created by the services on start-up. Kafka data is not persisted.
   kafka:
     image: apache/kafka:3.9.1
     restart: unless-stopped
@@ -71,9 +75,31 @@ services:
       retries: 20
       start_period: 15s
 
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: portal
+      POSTGRES_USER: ${DB_USER:-portal}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-portal}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/10-init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
   catalog-service:
     <<: *service
     build: { context: ../catalog-service, additional_contexts: *common-context }
+    environment:
+      <<: *env
+      DEMO_DATA_ENABLED: "${DEMO_DATA_ENABLED:-true}"
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8081/actuator/health/readiness"]
@@ -86,7 +112,8 @@ services:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8082/actuator/health/readiness"]
     environment:
       <<: *env
-      SUPER_ADMINS: super_admin_1,super_admin_2
+      SUPER_ADMINS: super_admin_1
+      DEMO_DATA_ENABLED: "${DEMO_DATA_ENABLED:-true}"
 
   provisioning-service:
     <<: *service
@@ -98,6 +125,9 @@ services:
   audit-service:
     <<: *service
     build: { context: ../audit-service, additional_contexts: *common-context }
+    environment:
+      <<: *env
+      DEMO_DATA_ENABLED: "${DEMO_DATA_ENABLED:-true}"
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8084/actuator/health/readiness"]
@@ -127,7 +157,7 @@ services:
       OPA_URL: http://opa:8181
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       AUTH_ENABLED: "false"
-      UI_ORIGIN: http://127.0.0.1:5174
+      UI_ORIGIN: "http://127.0.0.1:5174,http://localhost:5174"
     depends_on:
       opa:
         condition: service_started
@@ -167,6 +197,7 @@ services:
       start_period: 60s
 
 volumes:
+  postgres-data:
   sonarqube-data:
   sonarqube-extensions:
   sonarqube-logs:

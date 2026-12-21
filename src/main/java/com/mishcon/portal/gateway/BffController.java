@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -71,6 +73,7 @@ class BffController {
             out.put("mine", t.getT2());
             out.put("approvals", t.getT3());
             out.put("notifications", t.getT4());
+            out.put("generatedAt", Instant.now());
             return out;
         }));
     }
@@ -151,6 +154,25 @@ class BffController {
                         out.put("requesterTeams", teams.isArray() ? teams : json.createArrayNode());
                         return out;
                     });
+                }));
+    }
+
+    /** HR or the employee's manager can immediately revoke a leaver journey. */
+    @PostMapping("/requests/{id}/revoke")
+    Mono<JsonNode> revokeLeaver(@PathVariable String id, ServerWebExchange exchange) {
+        return user(exchange).flatMap(user ->
+                get(svc.requests, b -> b.path("/api/v1/requests/{id}").build(id), user).flatMap(request -> {
+                    String requester = request.path("requester").asText("");
+                    String catalogue = request.path("catalogueId").asText("");
+                    String capability = request.path("capability").asText("");
+                    return opa.require(Map.of("action", "revoke", "user", user, "requester", requester,
+                                    "catalog", catalogue, "capability", capability),
+                            "Only HR or the employee's manager can revoke a leaver journey")
+                            .then(send(svc.provisioning,
+                                    HttpMethod.POST,
+                                    b -> b.path("/api/v1/provisioning/revocations").build(),
+                                    null,
+                                    Map.of("requestId", id)));
                 }));
     }
 
