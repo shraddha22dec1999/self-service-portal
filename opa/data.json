@@ -21,15 +21,11 @@
     },
     "deepesh": {
       "name": "Deepesh",
-      "title": "Software Engineer"
+      "title": "Application Engineer"
     },
     "shreya": {
       "name": "Shreya",
       "title": "Solution Engineer"
-    },
-    "sol_engg_lead": {
-      "name": "Sol Engg Lead",
-      "title": "Engineering Lead"
     },
     "manpreet": {
       "name": "Manpreet",
@@ -43,9 +39,9 @@
       "name": "Platform Admin 1",
       "title": "Platform Administrator"
     },
-    "super_admin_2": {
-      "name": "Platform Admin 2",
-      "title": "Platform Administrator"
+    "hr": {
+      "name": "HR Operations",
+      "title": "People Team"
     }
   },
   "teams": {
