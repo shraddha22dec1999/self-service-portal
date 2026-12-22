@@ -140,6 +140,14 @@ class AccessTest {
     }
 
     @Test
+    void directoryManagementRoutesAreForSuperAdminsOnly() {
+        web.get().uri("/api/v1/provisioning/directory/groups").header("X-User", "shraddha")
+                .exchange().expectStatus().isForbidden();
+        web.get().uri("/api/v1/provisioning/directory/groups").header("X-User", "super_admin_1")
+                .exchange().expectStatus().isOk();
+    }
+
+    @Test
     void auditIsScopedToTheUsersOwnRequests() {
         web.get().uri("/api/v1/bff/audit").header("X-User", "shraddha").exchange()
                 .expectStatus().isOk().expectBody()

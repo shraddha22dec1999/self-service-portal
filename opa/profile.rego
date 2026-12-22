@@ -40,6 +40,28 @@ team_ids(user) := sort([id |
 	user in team.members
 ])
 
+can_manage_catalogue_team(user, _) if {
+	user in data.platform.super_admins
+}
+
+can_manage_catalogue_team(user, team) if {
+	user in array.concat(team.l1, team.l2)
+}
+
+catalogue_team_ids(user) := sort([id |
+	some id, team in data.teams
+	can_manage_catalogue_team(user, team)
+])
+
+catalogue_teams(user) := [{
+	"id": id,
+	"name": data.teams[id].name,
+	"l1": data.teams[id].l1,
+	"l2": data.teams[id].l2,
+} |
+	some id in catalogue_team_ids(user)
+]
+
 approver_for(user) := sort([team.name |
 	some team in data.teams
 	user in array.concat(team.l1, team.l2)
@@ -51,6 +73,7 @@ profile := {
 	"role": role(input.user),
 	"teams": hierarchy.teams_of(input.user),
 	"team_ids": team_ids(input.user),
+	"catalogue_teams": catalogue_teams(input.user),
 	"l1": hierarchy.l1(input.user),
 	"l2": hierarchy.l2(input.user),
 	"approvers": {

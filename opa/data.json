@@ -1,8 +1,7 @@
 {
   "platform": {
     "super_admins": [
-      "super_admin_1",
-      "super_admin_2"
+      "super_admin_1"
     ],
     "inactive": [],
     "billing": [
@@ -22,15 +21,11 @@
     },
     "deepesh": {
       "name": "Deepesh",
-      "title": "Software Engineer"
+      "title": "Application Engineer"
     },
     "shreya": {
       "name": "Shreya",
       "title": "Solution Engineer"
-    },
-    "sol_engg_lead": {
-      "name": "Sol Engg Lead",
-      "title": "Engineering Lead"
     },
     "manpreet": {
       "name": "Manpreet",
@@ -44,9 +39,9 @@
       "name": "Platform Admin 1",
       "title": "Platform Administrator"
     },
-    "super_admin_2": {
-      "name": "Platform Admin 2",
-      "title": "Platform Administrator"
+    "hr": {
+      "name": "HR Operations",
+      "title": "People Team"
     }
   },
   "teams": {
@@ -69,7 +64,7 @@
         "amit"
       ],
       "members": [
-        "sol_engg_lead"
+        "aman"
       ]
     },
     "app_engg": {
@@ -86,12 +81,24 @@
         "deepesh",
         "shreya"
       ]
+    },
+    "people": {
+      "name": "People",
+      "l1": [
+        "manpreet"
+      ],
+      "l2": [
+        "amit"
+      ],
+      "members": [
+        "hr"
+      ]
     }
   },
   "catalogs": {
     "app_engg_catalogue": {
       "team": "app_engg",
-      "creator": "sol_engg_lead",
+      "creator": "manpreet",
       "visible_to": [
         "Product"
       ],
@@ -115,6 +122,17 @@
     "iam_catalogue": {
       "team": "sol_engg",
       "creator": "amit",
+      "visible_to": [
+        "All teams"
+      ],
+      "approvers": [
+        "manpreet",
+        "amit"
+      ]
+    },
+    "people_lifecycle_catalogue": {
+      "team": "people",
+      "creator": "hr",
       "visible_to": [
         "All teams"
       ],
@@ -163,10 +181,12 @@
       "l2"
     ],
     "audit": [
+      "employee",
       "l1",
       "l2"
     ],
     "create": [
+      "l1",
       "l2"
     ],
     "analytics": [

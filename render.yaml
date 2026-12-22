@@ -71,6 +71,31 @@ services:
       - fromGroup: portal-opa-access
       - key: PORTAL_SERVICE_ACCESS_REQUIRE_TOKEN
         value: "true"
+      # One free database, shared: each service keeps its tables in its own schema.
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: catalog
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
       - key: KAFKA_ENABLED
         value: "false"
       - key: KAFKA_LISTENER_ENABLED
@@ -106,6 +131,31 @@ services:
       # No Kafka on the free plan: the provisioning hand-over goes over HTTP instead.
       - key: PORTAL_EVENTS_HTTP_TARGETS
         value: portal.provisioning.requested=https://portal-provisioning.onrender.com/internal/events/portal.provisioning.requested
+      # One free database, shared: each service keeps its tables in its own schema.
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: requests
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
       - key: KAFKA_ENABLED
         value: "false"
       - key: KAFKA_LISTENER_ENABLED
@@ -143,6 +193,31 @@ services:
       # No Kafka on the free plan: the provisioning outcome goes back over HTTP instead.
       - key: PORTAL_EVENTS_HTTP_TARGETS
         value: portal.provisioning.completed=https://portal-request.onrender.com/internal/events/portal.provisioning.completed
+      # One free database, shared: each service keeps its tables in its own schema.
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: provisioning
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
       - key: KAFKA_ENABLED
         value: "false"
       - key: KAFKA_LISTENER_ENABLED
@@ -174,6 +249,31 @@ services:
       - fromGroup: portal-service-access
       - key: PORTAL_SERVICE_ACCESS_REQUIRE_TOKEN
         value: "true"
+      # One free database, shared: each service keeps its tables in its own schema.
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: audit
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
       - key: KAFKA_ENABLED
         value: "false"
       - key: KAFKA_LISTENER_ENABLED
@@ -201,6 +301,31 @@ services:
       - fromGroup: portal-service-access
       - key: PORTAL_SERVICE_ACCESS_REQUIRE_TOKEN
         value: "true"
+      # One free database, shared: each service keeps its tables in its own schema.
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: notification
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
       - key: KAFKA_ENABLED
         value: "false"
       - key: KAFKA_LISTENER_ENABLED
@@ -226,6 +351,14 @@ services:
     healthCheckPath: /healthz
     envVars:
       - fromGroup: portal-opa-access
+
+databases:
+  # Render's free plan allows one database per workspace; it is deleted 30 days after creation unless upgraded.
+  - name: portal-db
+    plan: free
+    region: singapore
+    databaseName: portal
+    user: portal
 
 envVarGroups:
   - name: portal-demo-access
