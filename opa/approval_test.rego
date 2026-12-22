@@ -17,9 +17,11 @@ test_l1_l2_for_app_engg_members if {
 	hierarchy.l2("shreya") == ["amit"]
 }
 
-test_l1_l2_for_sol_engg_lead if {
-	hierarchy.l1("sol_engg_lead") == ["manpreet"]
-	hierarchy.l2("sol_engg_lead") == ["amit"]
+test_sol_engg_team_has_active_member if {
+	"aman" in data.teams.sol_engg.members
+	"Sol Engg" in hierarchy.teams_of("aman")
+	hierarchy.l1("aman") == ["manpreet"]
+	hierarchy.l2("aman") == ["amit"]
 }
 
 # ---- Inactive approvers go one level up, then to the global super admins ----
@@ -29,11 +31,11 @@ test_inactive_l1_goes_to_l2 if {
 }
 
 test_inactive_l1_and_l2_go_to_super_admins if {
-	hierarchy.step_approvers("shraddha", "L1") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["manpreet", "amit"]
+	hierarchy.step_approvers("shraddha", "L1") == ["super_admin_1"] with data.platform.inactive as ["manpreet", "amit"]
 }
 
 test_inactive_l2_goes_to_super_admins if {
-	hierarchy.step_approvers("shraddha", "L2") == ["super_admin_1", "super_admin_2"] with data.platform.inactive as ["amit"]
+	hierarchy.step_approvers("shraddha", "L2") == ["super_admin_1"] with data.platform.inactive as ["amit"]
 }
 
 # ---- A manager joins: data change only, no policy change --------------------
@@ -120,12 +122,21 @@ test_backup_owner_can_view if {
 }
 
 test_unrelated_person_cannot_view if {
-	not approval.permitted with input as {"action": "view", "user": "sol_engg_lead", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["manpreet", "amit"]}}
+	not approval.permitted with input as {"action": "view", "user": "unrelated_person", "request": {"requester": "shraddha", "backup_owner": "aman", "approvers": ["manpreet", "amit"]}}
 }
 
-test_only_creator_adds_access if {
-	approval.permitted with input as {"action": "add_access", "user": "sol_engg_lead", "catalog": "app_engg_catalogue"}
-	not approval.permitted with input as {"action": "add_access", "user": "manpreet", "catalog": "app_engg_catalogue"}
+test_catalogue_creator_adds_access if {
+	approval.permitted with input as {"action": "add_access", "user": "manpreet", "catalog": "app_engg_catalogue"}
+	not approval.permitted with input as {"action": "add_access", "user": "shraddha", "catalog": "app_engg_catalogue"}
+}
+
+test_team_managers_can_create_catalogues if {
+	approval.permitted with input as {"action": "create_catalogue", "user": "manpreet", "team_id": "app_engg"}
+	approval.permitted with input as {"action": "create_catalogue", "user": "amit", "team_id": "sol_engg"}
+	approval.permitted with input as {"action": "create_catalogue", "user": "super_admin_1", "team_id": "app_engg"}
+	not approval.permitted with input as {"action": "create_catalogue", "user": "shraddha", "team_id": "app_engg"}
+	not approval.permitted with input as {"action": "create_catalogue", "user": "manpreet", "team_id": "manpreet_org"}
+	not approval.permitted with input as {"action": "create_catalogue", "user": "manpreet", "team_id": "missing_team"}
 }
 
 # ---- Catalogue visibility per team ------------------------------------------
@@ -136,7 +147,7 @@ test_team_member_sees_own_catalogue if {
 
 test_catalogue_approver_and_team_visibility if {
 	approval.permitted with input as {"action": "view_catalog", "user": "amit", "catalog": "app_engg_catalogue"}
-	not approval.permitted with input as {"action": "view_catalog", "user": "manpreet", "catalog": "app_engg_catalogue"} with data.catalogs.app_engg_catalogue.approvers as []
+	not approval.permitted with input as {"action": "view_catalog", "user": "unrelated_person", "catalog": "app_engg_catalogue"} with data.catalogs.app_engg_catalogue.approvers as []
 }
 
 # Changing OPA data is what makes a catalogue visible to another team.
@@ -146,6 +157,37 @@ test_widening_visible_to_shows_catalogue if {
 
 test_super_admin_sees_every_catalogue if {
 	approval.permitted with input as {"action": "view_catalog", "user": "super_admin_1", "catalog": "app_engg_catalogue"}
+}
+
+test_people_lifecycle_catalogue_is_visible_to_people_team if {
+	approval.permitted with input as {"action": "view_catalog", "user": "hr", "catalog": "people_lifecycle_catalogue"}
+}
+
+test_people_lifecycle_catalogue_is_visible_to_normal_employee if {
+	approval.permitted with input as {"action": "view_catalog", "user": "shraddha", "catalog": "people_lifecycle_catalogue"}
+}
+
+test_people_team_can_request_lifecycle_journey if {
+	approval.permitted with input as {"action": "request", "user": "hr", "backup_owner": "manpreet", "catalog": "people_lifecycle_catalogue"}
+}
+
+test_normal_employee_can_request_lifecycle_journey if {
+	approval.permitted with input as {"action": "request", "user": "shraddha", "backup_owner": "aman", "catalog": "people_lifecycle_catalogue"}
+}
+
+test_hr_can_revoke_a_leaver_request if {
+	approval.permitted with input as {"action": "revoke", "user": "hr", "requester": "shraddha",
+		"catalog": "people_lifecycle_catalogue", "capability": "Leaver journey"}
+}
+
+test_manager_can_revoke_a_leaver_request if {
+	approval.permitted with input as {"action": "revoke", "user": "manpreet", "requester": "shraddha",
+		"catalog": "people_lifecycle_catalogue", "capability": "Leaver journey"}
+}
+
+test_unrelated_employee_cannot_revoke_a_leaver_request if {
+	not approval.permitted with input as {"action": "revoke", "user": "aman", "requester": "shraddha",
+		"catalog": "people_lifecycle_catalogue", "capability": "Leaver journey"}
 }
 
 # ---- Delegation: the delegate can decide, a stranger cannot -------------------

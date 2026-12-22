@@ -1,8 +1,7 @@
 {
   "platform": {
     "super_admins": [
-      "super_admin_1",
-      "super_admin_2"
+      "super_admin_1"
     ],
     "inactive": [],
     "billing": [
@@ -69,7 +68,7 @@
         "amit"
       ],
       "members": [
-        "sol_engg_lead"
+        "aman"
       ]
     },
     "app_engg": {
@@ -86,12 +85,24 @@
         "deepesh",
         "shreya"
       ]
+    },
+    "people": {
+      "name": "People",
+      "l1": [
+        "manpreet"
+      ],
+      "l2": [
+        "amit"
+      ],
+      "members": [
+        "hr"
+      ]
     }
   },
   "catalogs": {
     "app_engg_catalogue": {
       "team": "app_engg",
-      "creator": "sol_engg_lead",
+      "creator": "manpreet",
       "visible_to": [
         "Product"
       ],
@@ -115,6 +126,17 @@
     "iam_catalogue": {
       "team": "sol_engg",
       "creator": "amit",
+      "visible_to": [
+        "All teams"
+      ],
+      "approvers": [
+        "manpreet",
+        "amit"
+      ]
+    },
+    "people_lifecycle_catalogue": {
+      "team": "people",
+      "creator": "hr",
       "visible_to": [
         "All teams"
       ],
@@ -163,10 +185,12 @@
       "l2"
     ],
     "audit": [
+      "employee",
       "l1",
       "l2"
     ],
     "create": [
+      "l1",
       "l2"
     ],
     "analytics": [

@@ -66,6 +66,11 @@ can_view if input.user in input.request.approvers
 
 can_view if input.user in data.platform.super_admins
 
+can_view if {
+	input.request.catalogue == "people_lifecycle_catalogue"
+	input.user in data.teams.people.members
+}
+
 # Only the creator of a catalogue can add accesses to it. Super admins can too.
 allow if {
 	input.action == "add_access"
@@ -75,6 +80,18 @@ allow if {
 allow if {
 	input.action == "add_access"
 	input.user in data.platform.super_admins
+}
+
+# A platform admin or one of the selected team's managers can create its catalogue.
+allow if {
+	input.action == "create_catalogue"
+	input.team_id in object.keys(data.teams)
+	input.user in data.platform.super_admins
+}
+
+allow if {
+	input.action == "create_catalogue"
+	input.user in array.concat(data.teams[input.team_id].l1, data.teams[input.team_id].l2)
 }
 
 # A catalogue is visible to members of the teams listed in its visible_to array.
@@ -157,6 +174,34 @@ deny contains "backup owner must be an existing employee" if {
 	input.action == "request"
 	input.backup_owner != ""
 	not input.backup_owner in hierarchy.employees
+}
+
+allow if {
+	input.action == "revoke"
+	input.catalog == "people_lifecycle_catalogue"
+	input.capability == "Leaver journey"
+	input.user in data.teams.people.members
+}
+
+allow if {
+	input.action == "revoke"
+	input.catalog == "people_lifecycle_catalogue"
+	input.capability == "Leaver journey"
+	input.user in hierarchy.l1(input.requester)
+}
+
+allow if {
+	input.action == "revoke"
+	input.catalog == "people_lifecycle_catalogue"
+	input.capability == "Leaver journey"
+	input.user in hierarchy.l2(input.requester)
+}
+
+allow if {
+	input.action == "revoke"
+	input.catalog == "people_lifecycle_catalogue"
+	input.capability == "Leaver journey"
+	input.user in data.platform.super_admins
 }
 
 deny contains "delegate_to must be an existing employee" if {

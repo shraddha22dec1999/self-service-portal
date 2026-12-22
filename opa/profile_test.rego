@@ -6,15 +6,20 @@ import rego.v1
 
 test_roles if {
 	profile.role("shraddha") == "employee"
-	profile.role("sol_engg_lead") == "employee"
 	profile.role("manpreet") == "l1"
 	profile.role("amit") == "l2"
 	profile.role("super_admin_1") == "admin"
 }
 
+test_only_one_platform_admin if {
+	data.platform.super_admins == ["super_admin_1"]
+	profile.role("super_admin_1") == "admin"
+}
+
 test_menus_follow_role if {
-	profile.menus("shraddha") == ["catalog", "details", "requests", "notifications"]
+	profile.menus("shraddha") == ["catalog", "details", "requests", "notifications", "audit"]
 	"approvals" in profile.menus("manpreet")
+	"create" in profile.menus("manpreet")
 	not "opa" in profile.menus("manpreet")
 	"opa" in profile.menus("amit")
 	profile.menus("super_admin_1") == profile.menus_all
@@ -24,9 +29,19 @@ test_profile_for_employee if {
 	p := profile.profile with input as {"user": "shraddha"}
 	p.teams == ["Product"]
 	p.team_ids == ["app_engg"]
+	p.catalogue_teams == []
 	p.approvers == {"L1": ["manpreet"], "L2": ["amit"]}
 	p.billing == false
 	p.known
+}
+
+test_team_manager_gets_catalogue_choices if {
+	p := profile.profile with input as {"user": "manpreet"}
+	p.catalogue_teams == [
+		{"id": "app_engg", "name": "Product", "l1": ["manpreet"], "l2": ["amit"]},
+		{"id": "people", "name": "People", "l1": ["manpreet"], "l2": ["amit"]},
+		{"id": "sol_engg", "name": "Sol Engg", "l1": ["manpreet"], "l2": ["amit"]},
+	]
 }
 
 test_billing_for_approvers_only if {
@@ -43,8 +58,9 @@ test_availability if {
 
 test_menu_and_admin_checks if {
 	approval.allow with input as {"action": "menu", "user": "amit", "menu": "opa"}
-	not approval.allow with input as {"action": "menu", "user": "shraddha", "menu": "audit"}
-	approval.allow with input as {"action": "admin", "user": "super_admin_2"}
+	approval.allow with input as {"action": "menu", "user": "shraddha", "menu": "audit"}
+	not approval.allow with input as {"action": "menu", "user": "shraddha", "menu": "create"}
+	not approval.allow with input as {"action": "admin", "user": "unknown_user"}
 	not approval.allow with input as {"action": "admin", "user": "amit"}
 }
 

@@ -1,0 +1,5 @@
+CREATE DATABASE catalog;
+CREATE DATABASE requests;
+CREATE DATABASE provisioning;
+CREATE DATABASE audit;
+CREATE DATABASE notification;
