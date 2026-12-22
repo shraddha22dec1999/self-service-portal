@@ -40,7 +40,7 @@ team_ids(user) := sort([id |
 	user in team.members
 ])
 
-can_manage_catalogue_team(user, team) if {
+can_manage_catalogue_team(user, _) if {
 	user in data.platform.super_admins
 }
 
