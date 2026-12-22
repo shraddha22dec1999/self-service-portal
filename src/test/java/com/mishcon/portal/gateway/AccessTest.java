@@ -56,6 +56,15 @@ class AccessTest {
                 } else if (path.equals("/api/v1/requests/REQ-9")) {
                     status = 403;
                     body = "{\"code\":\"OPA_DENIED\",\"message\":\"not yours\"}";
+                } else if (path.equals("/api/v1/provisioning/journeys/REQ-7/kts")) {
+                    body = "[{\"name\":\"Secure coding\",\"attendee\":\"ishaan\",\"trainer\":\"amit\",\"status\":\"SCHEDULED\"}]";
+                } else if (path.equals("/api/v1/requests/REQ-7/journey")) {
+                    body = "{\"raised\":[],\"closed\":[{\"id\":\"REQ-3\"}]}";
+                } else if (path.startsWith("/api/v1/provisioning/journeys/")) {
+                    body = "{\"status\":\"COMPLETED\"}";
+                } else if (path.equals("/api/v1/requests/REQ-7")) {
+                    body = "{\"id\":\"REQ-7\",\"status\":\"ACTIVE\",\"requester\":\"aman\","
+                            + "\"catalogueId\":\"people_lifecycle_catalogue\",\"capability\":\"Leaver journey\"}";
                 } else if (path.startsWith("/api/v1/requests/")) {
                     body = "{\"id\":\"REQ-1\",\"status\":\"ACTIVE\"}";
                 } else {
@@ -143,6 +152,63 @@ class AccessTest {
                 .exchange().expectStatus().isForbidden();
         web.get().uri("/api/v1/provisioning/directory/groups").header("X-User", "super_admin_1")
                 .exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void rawRevocationRouteIsForSuperAdminsOnly() {
+        web.post().uri("/api/v1/provisioning/revocations").header("X-User", "deepesh")
+                .exchange().expectStatus().isForbidden();
+        assertThat(seen).doesNotContainKey("/api/v1/provisioning/revocations");
+        web.post().uri("/api/v1/provisioning/revocations").header("X-User", "super_admin_1")
+                .exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void rawJourneyKtRoutesAreForSuperAdminsOnly() {
+        web.put().uri("/api/v1/provisioning/journeys/REQ-7/kts/Induction").header("X-User", "deepesh")
+                .exchange().expectStatus().isForbidden();
+        assertThat(seen).doesNotContainKey("/api/v1/provisioning/journeys/REQ-7/kts/Induction");
+    }
+
+    @Test
+    void aKtNeedsOpasPermissionToBeMarked() {
+        web.post().uri("/api/v1/bff/requests/REQ-7/kts").header("X-User", "deepesh")
+                .bodyValue(Map.of("kt", "Secure coding", "completed", true, "evidence", "Session"))
+                .exchange().expectStatus().isForbidden().expectBody().jsonPath("$.code").isEqualTo("OPA_DENIED");
+        assertThat(seen).doesNotContainKey("/api/v1/provisioning/journeys/REQ-7/kts/Secure coding");
+        web.post().uri("/api/v1/bff/requests/REQ-7/kts").header("X-User", "super_admin_1")
+                .bodyValue(Map.of("kt", "Secure coding", "completed", true, "evidence", "Session"))
+                .exchange().expectStatus().isOk();
+        assertThat(seen).containsKey("/api/v1/provisioning/journeys/REQ-7/kts/Secure coding");
+    }
+
+    @Test
+    void aLeaverJourneyShowsWhatItDid() {
+        web.get().uri("/api/v1/bff/requests/REQ-7").header("X-User", "super_admin_1").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.journey.closed[0].id").isEqualTo("REQ-3")
+                .jsonPath("$.journey.kts[0].name").isEqualTo("Secure coding")
+                .jsonPath("$.journey.kts[0].canComplete").isEqualTo(true);
+    }
+
+    @Test
+    void meSaysWhetherThePersonHasLeft() {
+        web.get().uri("/api/v1/me").header("X-User", "shraddha").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.employment").isEqualTo("active");
+    }
+
+    @Test
+    void requestDetailsSayWhetherTheUserMayRevokeALeaver() {
+        web.get().uri("/api/v1/bff/requests/REQ-7").header("X-User", "super_admin_1").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.canRevoke").isEqualTo(true);
+        web.get().uri("/api/v1/bff/requests/REQ-7").header("X-User", "deepesh").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.canRevoke").isEqualTo(false);
+    }
+
+    @Test
+    void onlyLeaverRequestsCanBeRevoked() {
+        web.get().uri("/api/v1/bff/requests/REQ-1").header("X-User", "super_admin_1").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.canRevoke").isEqualTo(false);
     }
 
     @Test

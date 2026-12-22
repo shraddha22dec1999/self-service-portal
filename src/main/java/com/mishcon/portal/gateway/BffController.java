@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
@@ -37,6 +38,9 @@ import reactor.core.publisher.Mono;
 @RestController
 @RequestMapping("/api/v1/bff")
 class BffController {
+    private static final String LEAVER_JOURNEY = "Leaver journey";
+    private static final Set<String> JOURNEYS = Set.of("Joiner journey", LEAVER_JOURNEY);
+
     private final Downstream svc;
     private final Opa opa;
     private final CurrentUser currentUser;
@@ -136,6 +140,14 @@ class BffController {
                 get(svc.requests, b -> b.path("/api/v1/requests/{id}").build(id), user).flatMap(request -> {
                     String requestId = request.path("id").asText(id);
                     String catalogueId = request.path("catalogueId").asText("");
+                    String capability = request.path("capability").asText("");
+                    // Same OPA rule as the revoke endpoint below, so the button shows only for
+                    // HR, the requester's own L1 or L2, and super admins.
+                    Mono<Boolean> canRevoke = LEAVER_JOURNEY.equals(capability)
+                            ? opa.allow(Map.of("action", "revoke", "user", user,
+                                    "requester", request.path("requester").asText(""),
+                                    "catalog", catalogueId, "capability", capability))
+                            : Mono.just(false);
                     return Mono.zip(
                             get(svc.audit, b -> b.path("/internal/audit").queryParam("requestId", requestId).build(), null),
                             get(svc.provisioning, b -> b.path("/api/v1/provisioning/jobs")
@@ -143,7 +155,8 @@ class BffController {
                             get(svc.catalog, b -> b.path("/api/v1/catalogues/internal/{id}").build(catalogueId), null)
                                     .map(d -> d.path("catalogue"))
                                     .onErrorReturn(DownstreamException.class, NullNode.getInstance()),
-                            opa.profile(request.path("requester").asText(""))
+                            opa.profile(request.path("requester").asText("")),
+                            canRevoke
                     ).map(t -> {
                         Map<String, Object> out = new LinkedHashMap<>();
                         out.put("request", request);
@@ -152,9 +165,87 @@ class BffController {
                         out.put("catalogue", t.getT3());
                         JsonNode teams = t.getT4().path("teams");
                         out.put("requesterTeams", teams.isArray() ? teams : json.createArrayNode());
+                        out.put("canRevoke", t.getT5());
                         return out;
-                    });
+                    }).flatMap(out -> JOURNEYS.contains(capability)
+                            ? journey(requestId, user).map(j -> {
+                                out.put("journey", j);
+                                return out;
+                            })
+                            : Mono.just(out));
                 }));
+    }
+
+    /**
+     * What a joiner or leaver journey did: the requests it raised (joiner), the requests it
+     * revoked or cancelled (leaver), and its KTs, each with whether this user may mark it complete.
+     */
+    private Mono<Map<String, Object>> journey(String requestId, String user) {
+        return Mono.zip(
+                get(svc.requests, b -> b.path("/api/v1/requests/{id}/journey").build(requestId), user),
+                get(svc.provisioning, b -> b.path("/api/v1/provisioning/journeys/{id}/kts").build(requestId), null)
+        ).flatMap(t -> Flux.fromIterable(t.getT2())
+                .concatMap(kt -> (kt.path("status").asText().equals("CANCELLED") ? Mono.just(false)
+                        : opa.allow(Map.of("action", "complete_kt", "user", user,
+                                "attendee", kt.path("attendee").asText(""), "trainer", kt.path("trainer").asText(""))))
+                        .map(can -> {
+                            ObjectNode copy = ((ObjectNode) kt).deepCopy();
+                            copy.put("canComplete", can);
+                            return (JsonNode) copy;
+                        }))
+                .collectList()
+                .map(kts -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    out.put("raised", t.getT1().path("raised"));
+                    out.put("closed", t.getT1().path("closed"));
+                    out.put("kts", kts);
+                    return out;
+                }));
+    }
+
+    public record KtCompletion(String kt, boolean completed, String evidence) {}
+
+    /**
+     * Mark a journey's KT complete (or open again). The trainer, the attendee's L1 or L2, the
+     * People team or a super admin may: OPA's complete_kt rule. A group membership waiting only
+     * for this KT is granted straight after.
+     */
+    @PostMapping("/requests/{id}/kts")
+    Mono<JsonNode> completeKt(@PathVariable String id, @RequestBody KtCompletion in, ServerWebExchange exchange) {
+        if (in.kt() == null || in.kt().isBlank()) {
+            return Mono.error(new BffException(HttpStatus.BAD_REQUEST, "KT_REQUIRED", "Say which KT"));
+        }
+        return user(exchange).flatMap(user ->
+                get(svc.requests, b -> b.path("/api/v1/requests/{id}").build(id), user).flatMap(request ->
+                        get(svc.provisioning, b -> b.path("/api/v1/provisioning/journeys/{id}/kts").build(id), null)
+                                .flatMap(kts -> {
+                                    JsonNode kt = null;
+                                    for (JsonNode k : kts) {
+                                        if (k.path("name").asText().equalsIgnoreCase(in.kt().trim())) kt = k;
+                                    }
+                                    if (kt == null) {
+                                        return Mono.error(new BffException(HttpStatus.NOT_FOUND, "NOT_FOUND",
+                                                "KT " + in.kt() + " is not on " + id));
+                                    }
+                                    String name = kt.path("name").asText();
+                                    return opa.require(Map.of("action", "complete_kt", "user", user,
+                                                    "attendee", kt.path("attendee").asText(""),
+                                                    "trainer", kt.path("trainer").asText("")),
+                                                    "Only the trainer, the attendee's manager or the People team can mark this KT")
+                                            .then(send(svc.provisioning, HttpMethod.PUT,
+                                                    b -> b.path("/api/v1/provisioning/journeys/{id}/kts/{kt}").build(id, name),
+                                                    user, Map.of("completed", in.completed(),
+                                                            "evidence", in.evidence() == null ? "" : in.evidence())));
+                                })));
+    }
+
+    /** The signed-in person's joiner or leaver plan, for the preview on the form. */
+    @GetMapping("/journey-plan")
+    Mono<JsonNode> journeyPlan(@RequestParam String kind, ServerWebExchange exchange) {
+        if (!kind.equals("joiner") && !kind.equals("leaver")) {
+            return Mono.error(new BffException(HttpStatus.BAD_REQUEST, "BAD_KIND", "kind must be joiner or leaver"));
+        }
+        return user(exchange).flatMap(user -> opa.plan(kind, user));
     }
 
     /** HR or the employee's manager can immediately revoke a leaver journey. */
@@ -212,6 +303,20 @@ class BffController {
     // ---- OPA configuration -------------------------------------------------------------
 
     /** What OPA holds today, for the OPA configuration page. Needs the "opa" menu. */
+    /** Teams and their approvers, for pickers such as the joiner registration form. */
+    @GetMapping("/teams")
+    Mono<List<Map<String, Object>>> teams(ServerWebExchange exchange) {
+        return user(exchange).then(opa.data("teams")).map(teams -> {
+            List<Map<String, Object>> out = new ArrayList<>();
+            teams.fields().forEachRemaining(e -> out.add(Map.of("id", e.getKey(),
+                    "name", e.getValue().path("name").asText(e.getKey()),
+                    "l1", strings(e.getValue().path("l1")).stream().toList(),
+                    "l2", strings(e.getValue().path("l2")).stream().toList())));
+            out.sort(java.util.Comparator.comparing(m -> String.valueOf(m.get("name"))));
+            return out;
+        });
+    }
+
     @GetMapping("/opa")
     Mono<JsonNode> opaConfig(ServerWebExchange exchange) {
         return user(exchange).flatMap(user ->

@@ -44,19 +44,92 @@
         "shraddha",
         "aman",
         "deepesh",
-        "shreya"
+        "shreya",
+        "ishaan"
       ]
     },
     "people": {
       "name": "People",
       "l1": [
-        "manpreet"
+        "nisha"
+      ],
+      "l2": [
+        "rajiv"
+      ],
+      "members": [
+        "hr",
+        "kavya"
+      ]
+    },
+    "finance": {
+      "name": "Finance",
+      "l1": [
+        "neha"
+      ],
+      "l2": [
+        "vikram"
+      ],
+      "members": [
+        "priya",
+        "rohan",
+        "tara"
+      ]
+    },
+    "cloud": {
+      "name": "Cloud",
+      "l1": [
+        "sanjay"
       ],
       "l2": [
         "amit"
       ],
       "members": [
-        "hr"
+        "arjun",
+        "meera"
+      ]
+    },
+    "infra": {
+      "name": "Infrastructure",
+      "l1": [
+        "rahul"
+      ],
+      "l2": [
+        "amit"
+      ],
+      "members": [
+        "karan",
+        "divya"
+      ]
+    },
+    "tech_leads": {
+      "name": "Technology leads",
+      "l1": [
+        "amit"
+      ],
+      "l2": [],
+      "members": [
+        "sanjay",
+        "rahul"
+      ]
+    },
+    "finance_leads": {
+      "name": "Finance leads",
+      "l1": [
+        "vikram"
+      ],
+      "l2": [],
+      "members": [
+        "neha"
+      ]
+    },
+    "people_leads": {
+      "name": "People leads",
+      "l1": [
+        "rajiv"
+      ],
+      "l2": [],
+      "members": [
+        "nisha"
       ]
     }
   },
@@ -114,6 +187,42 @@
         "manpreet",
         "amit"
       ]
+    },
+    "workplace_catalogue": {
+      "team": "infra",
+      "creator": "rahul",
+      "visible_to": [
+        "All teams"
+      ],
+      "approvers": [
+        "rahul",
+        "amit"
+      ]
+    },
+    "finance_catalogue": {
+      "team": "finance",
+      "creator": "neha",
+      "visible_to": [
+        "Finance"
+      ],
+      "approvers": [
+        "neha",
+        "vikram"
+      ]
+    },
+    "infra_catalogue": {
+      "team": "infra",
+      "creator": "rahul",
+      "visible_to": [
+        "Infrastructure",
+        "Cloud",
+        "Sol Engg",
+        "Product"
+      ],
+      "approvers": [
+        "rahul",
+        "amit"
+      ]
     }
   },
   "nav": {
@@ -160,6 +269,399 @@
     ],
     "opa": [
       "l2"
+    ],
+    "journeys": [
+      "l1",
+      "l2"
     ]
+  },
+  "people": {
+    "super_admin_1": {
+      "name": "Platform Admin 1",
+      "title": "Platform Administrator",
+      "status": "active"
+    },
+    "amit": {
+      "name": "Amit",
+      "title": "Chief Technology Officer",
+      "status": "active"
+    },
+    "manpreet": {
+      "name": "Manpreet",
+      "title": "Senior Manager, Product",
+      "status": "active"
+    },
+    "shraddha": {
+      "name": "Shraddha Srivastava",
+      "title": "Solution Engineer",
+      "status": "active"
+    },
+    "aman": {
+      "name": "Aman",
+      "title": "Solution Engineer",
+      "status": "active"
+    },
+    "deepesh": {
+      "name": "Deepesh",
+      "title": "Application Engineer",
+      "status": "active"
+    },
+    "shreya": {
+      "name": "Shreya",
+      "title": "Solution Engineer",
+      "status": "active"
+    },
+    "ishaan": {
+      "name": "Ishaan Mehta",
+      "title": "Graduate Software Engineer",
+      "status": "joining",
+      "startDate": "2026-12-24"
+    },
+    "rajiv": {
+      "name": "Rajiv Kapoor",
+      "title": "Chief People Officer",
+      "status": "active"
+    },
+    "nisha": {
+      "name": "Nisha Rao",
+      "title": "HR Manager",
+      "status": "active"
+    },
+    "hr": {
+      "name": "HR Operations",
+      "title": "People Team",
+      "status": "active"
+    },
+    "kavya": {
+      "name": "Kavya Iyer",
+      "title": "HR Business Partner",
+      "status": "active"
+    },
+    "vikram": {
+      "name": "Vikram Shah",
+      "title": "Chief Financial Officer",
+      "status": "active"
+    },
+    "neha": {
+      "name": "Neha Gupta",
+      "title": "Finance Manager",
+      "status": "active"
+    },
+    "priya": {
+      "name": "Priya Nair",
+      "title": "Financial Analyst",
+      "status": "active"
+    },
+    "rohan": {
+      "name": "Rohan Das",
+      "title": "Accounts Payable Specialist",
+      "status": "active"
+    },
+    "tara": {
+      "name": "Tara Singh",
+      "title": "Management Accountant",
+      "status": "joining",
+      "startDate": "2027-01-04"
+    },
+    "sanjay": {
+      "name": "Sanjay Menon",
+      "title": "Cloud Platform Lead",
+      "status": "active"
+    },
+    "arjun": {
+      "name": "Arjun Reddy",
+      "title": "Cloud Engineer",
+      "status": "active"
+    },
+    "meera": {
+      "name": "Meera Pillai",
+      "title": "Site Reliability Engineer",
+      "status": "active"
+    },
+    "rahul": {
+      "name": "Rahul Verma",
+      "title": "Infrastructure Manager",
+      "status": "active"
+    },
+    "karan": {
+      "name": "Karan Joshi",
+      "title": "Network Engineer",
+      "status": "active"
+    },
+    "divya": {
+      "name": "Divya Kulkarni",
+      "title": "Systems Administrator",
+      "status": "active"
+    }
+  },
+  "onboarding": {
+    "all": {
+      "access": [
+        {
+          "catalogue": "workplace_catalogue",
+          "capability": "Laptop",
+          "option": "Windows laptop",
+          "choice": "equipment"
+        },
+        {
+          "catalogue": "workplace_catalogue",
+          "capability": "Email and Microsoft 365",
+          "option": "Mailbox and Teams"
+        },
+        {
+          "catalogue": "workplace_catalogue",
+          "capability": "Building access pass",
+          "option": "Head office pass"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Add member to AD group",
+          "option": "Add a member",
+          "group": "All-Staff"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Meet your manager: ways of working",
+          "trainer": "manager",
+          "day": 0
+        },
+        {
+          "name": "Firm policies and code of conduct",
+          "trainer": "kavya",
+          "day": 1
+        },
+        {
+          "name": "Information security induction",
+          "trainer": "rahul",
+          "day": 2
+        }
+      ]
+    },
+    "app_engg": {
+      "access": [
+        {
+          "catalogue": "app_engg_catalogue",
+          "capability": "Grant repository access",
+          "option": "Write access"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Jira or Confluence access",
+          "option": "Jira project access"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Add member to AD group",
+          "option": "Add a member",
+          "group": "Product-Engineers"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Product architecture walkthrough",
+          "trainer": "manpreet",
+          "day": 3
+        },
+        {
+          "name": "Secure coding",
+          "trainer": "amit",
+          "day": 5
+        }
+      ]
+    },
+    "sol_engg": {
+      "access": [
+        {
+          "catalogue": "cloud_catalogue",
+          "capability": "Request a cloud role",
+          "option": "Reader"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Solution design standards",
+          "trainer": "manpreet",
+          "day": 4
+        }
+      ]
+    },
+    "finance": {
+      "access": [
+        {
+          "catalogue": "finance_catalogue",
+          "capability": "SAP Finance access",
+          "option": "Read only"
+        },
+        {
+          "catalogue": "finance_catalogue",
+          "capability": "Expense system",
+          "option": "Submitter"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Add member to AD group",
+          "option": "Add a member",
+          "group": "Finance-Users"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Finance systems overview",
+          "trainer": "neha",
+          "day": 2
+        },
+        {
+          "name": "Financial controls",
+          "trainer": "vikram",
+          "day": 4
+        }
+      ]
+    },
+    "cloud": {
+      "access": [
+        {
+          "catalogue": "cloud_catalogue",
+          "capability": "Request a cloud role",
+          "option": "Contributor"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Add member to AD group",
+          "option": "Add a member",
+          "group": "Cloud-Operators"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Cloud platform tour",
+          "trainer": "sanjay",
+          "day": 2
+        },
+        {
+          "name": "Cloud security basics",
+          "trainer": "sanjay",
+          "day": 4
+        }
+      ]
+    },
+    "infra": {
+      "access": [
+        {
+          "catalogue": "infra_catalogue",
+          "capability": "VPN access",
+          "option": "Standard VPN"
+        },
+        {
+          "catalogue": "infra_catalogue",
+          "capability": "Server access",
+          "option": "Read only"
+        },
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Add member to AD group",
+          "option": "Add a member",
+          "group": "Infra-Operators"
+        }
+      ],
+      "kts": [
+        {
+          "name": "Network and server estate",
+          "trainer": "rahul",
+          "day": 2
+        },
+        {
+          "name": "Change management",
+          "trainer": "rahul",
+          "day": 3
+        }
+      ]
+    },
+    "people": {
+      "access": [
+        {
+          "catalogue": "iam_catalogue",
+          "capability": "Jira or Confluence access",
+          "option": "Confluence space access"
+        }
+      ],
+      "kts": [
+        {
+          "name": "HR systems overview",
+          "trainer": "nisha",
+          "day": 2
+        }
+      ]
+    }
+  },
+  "offboarding": {
+    "all": {
+      "kts": [
+        {
+          "name": "Open work and contacts",
+          "trainer": "leaver",
+          "day": -5
+        },
+        {
+          "name": "Documents and shared drives",
+          "trainer": "leaver",
+          "day": -3
+        }
+      ]
+    },
+    "app_engg": {
+      "kts": [
+        {
+          "name": "Services, repositories and on-call",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    },
+    "sol_engg": {
+      "kts": [
+        {
+          "name": "Customer solutions in flight",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    },
+    "finance": {
+      "kts": [
+        {
+          "name": "Open approvals and month-end tasks",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    },
+    "cloud": {
+      "kts": [
+        {
+          "name": "Environments and runbooks",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    },
+    "infra": {
+      "kts": [
+        {
+          "name": "Environments and runbooks",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    },
+    "people": {
+      "kts": [
+        {
+          "name": "Open cases and employee records",
+          "trainer": "leaver",
+          "day": -4
+        }
+      ]
+    }
   }
 }

@@ -18,6 +18,9 @@ test_only_one_platform_admin if {
 
 test_menus_follow_role if {
 	profile.menus("shraddha") == ["catalog", "details", "requests", "notifications", "audit"]
+	"journeys" in profile.menus("manpreet")
+	"journeys" in profile.menus("hr")
+	not "journeys" in profile.menus("shraddha")
 	"approvals" in profile.menus("manpreet")
 	"create" in profile.menus("manpreet")
 	not "opa" in profile.menus("manpreet")
@@ -39,7 +42,6 @@ test_team_manager_gets_catalogue_choices if {
 	p := profile.profile with input as {"user": "manpreet"}
 	p.catalogue_teams == [
 		{"id": "app_engg", "name": "Product", "l1": ["manpreet"], "l2": ["amit"]},
-		{"id": "people", "name": "People", "l1": ["manpreet"], "l2": ["amit"]},
 		{"id": "sol_engg", "name": "Sol Engg", "l1": ["manpreet"], "l2": ["amit"]},
 	]
 }

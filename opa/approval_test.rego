@@ -180,6 +180,11 @@ test_hr_can_revoke_a_leaver_request if {
 		"catalog": "people_lifecycle_catalogue", "capability": "Leaver journey"}
 }
 
+test_people_team_managers_are_their_own if {
+	hierarchy.l1("hr") == ["nisha"]
+	hierarchy.l2("hr") == ["rajiv"]
+}
+
 test_manager_can_revoke_a_leaver_request if {
 	approval.permitted with input as {"action": "revoke", "user": "manpreet", "requester": "shraddha",
 		"catalog": "people_lifecycle_catalogue", "capability": "Leaver journey"}

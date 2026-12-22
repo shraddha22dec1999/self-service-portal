@@ -68,7 +68,7 @@ can_view if input.user in data.platform.super_admins
 
 can_view if {
 	input.request.catalogue == "people_lifecycle_catalogue"
-	input.user in data.teams.people.members
+	hierarchy.in_team(input.user, "people")
 }
 
 # Only the creator of a catalogue can add accesses to it. Super admins can too.
@@ -100,8 +100,8 @@ allow if {
 # "OPA Configurations" request in the Product catalogue, approved by L1 and L2.
 allow if {
 	input.action == "view_catalog"
-	some team in data.teams
-	input.user in team.members
+	some id, team in data.teams
+	hierarchy.in_team(input.user, id)
 	team.name in data.catalogs[input.catalog].visible_to
 }
 
@@ -180,7 +180,7 @@ allow if {
 	input.action == "revoke"
 	input.catalog == "people_lifecycle_catalogue"
 	input.capability == "Leaver journey"
-	input.user in data.teams.people.members
+	hierarchy.in_team(input.user, "people")
 }
 
 allow if {
@@ -202,6 +202,64 @@ allow if {
 	input.catalog == "people_lifecycle_catalogue"
 	input.capability == "Leaver journey"
 	input.user in data.platform.super_admins
+}
+
+# ---- Joiner and leaver journeys ---------------------------------------------------
+
+# ---- The people register (people-service) -----------------------------------------
+
+# The People team and super admins register joiners, change their details and withdraw them.
+# people-service asks with action "manage_people".
+allow if {
+	input.action == "manage_people"
+	hierarchy.in_team(input.user, "people")
+}
+
+allow if {
+	input.action == "manage_people"
+	input.user in data.platform.super_admins
+}
+
+# HR records someone as left (or their offer as withdrawn): they cannot raise anything any more,
+# even before their leaver journey catches up.
+deny contains "you are no longer with the firm" if {
+	input.action == "request"
+	object.get(object.get(data.people, input.user, {}), "status", "active") in {"left", "withdrawn"}
+}
+
+# Only someone in the people register as "joining" starts a joiner journey.
+deny contains "only a new joiner can start a joiner journey" if {
+	input.action == "request"
+	object.get(input, "capability", "") == "Joiner journey"
+	object.get(object.get(data.people, input.user, {}), "status", "active") != "joining"
+}
+
+# A scheduled KT is marked complete by its trainer, the attendee's L1 or L2, the People team or
+# a super admin. Never by the attendee alone.
+allow if {
+	input.action == "complete_kt"
+	input.user == input.trainer
+}
+
+allow if {
+	input.action == "complete_kt"
+	input.user in array.concat(hierarchy.l1(input.attendee), hierarchy.l2(input.attendee))
+}
+
+allow if {
+	input.action == "complete_kt"
+	hierarchy.in_team(input.user, "people")
+}
+
+allow if {
+	input.action == "complete_kt"
+	input.user in data.platform.super_admins
+}
+
+deny contains "the attendee cannot mark their own KT complete" if {
+	input.action == "complete_kt"
+	input.user == input.attendee
+	input.user != input.trainer
 }
 
 deny contains "delegate_to must be an existing employee" if {

@@ -146,8 +146,10 @@ localhost on port 8090 rather than 8080 to avoid conflicts with common local dev
 OPA and the individual services remain on the private Compose network.
 
 The first PostgreSQL startup creates the service databases and initializes the tables. The local
-Compose stack seeds the four sample catalogues, three request lifecycle examples, and their audit
-history when the corresponding databases are empty. Set `DEMO_DATA_ENABLED=false` to disable those
+Compose stack seeds the sample catalogues (including Workplace & Devices, Finance Systems and
+Infrastructure & Network, which are added to an existing database too), three request lifecycle
+examples, their audit history, and a demo directory (All-Staff and team groups with members and
+completed KTs, in provisioning-service) when the corresponding databases are empty. Set `DEMO_DATA_ENABLED=false` to disable those
 local demo seeds. Existing database records are never replaced by the seeders.
 
 ### Inspect PostgreSQL
@@ -238,19 +240,34 @@ this standalone UI does not yet include an OIDC sign-in flow.
 3. After L2 approves, the request service calls the local provisioning service. Its sample connector records a log entry, and the request becomes `ACTIVE`; audit and notification services record the result. No external system is provisioned by the sample connector.
 4. `GET /api/v1/audit/verify` walks the hash chain.
 
+## Joiner and leaver journeys
+
+Both are raised by the person themselves from the People Lifecycle catalogue and approved by their L1 and L2.
+
+- **The people register.** `people-service` (port 8086) owns it: the People team registers joiners before their first day (People journeys > Joiner register), changes their start date or team, and withdraws them if the offer falls through. Later the HR system feeds it through `POST /api/v1/people/internal/import`. It publishes the register to OPA as `data.people`, and a person's `teams` there make them a member of those teams (`portal.hierarchy.team_members`), which decides their L1 and L2. See `../people-service/README.md`.
+- **Who is who.** `opa/data.json` has the initial `people` register (people-service copies it on first start) (name, title, `active` or `joining`) and teams for Product, Sol Engg, Finance, Cloud, Infrastructure and People. `GET /api/v1/people` (BFF) adds each person's status from their journeys: `joining`, `leaving` (resignation raised or approved), `left` (access removed) or `active`. The sign-in picker uses it; someone who has left sees only an "access ended" screen, and request-service refuses their requests (`LEFT_ORGANISATION`).
+- **Plans.** `data.onboarding` and `data.offboarding` list, for everyone (`all`) and per team, the access to raise and the KTs to book (trainer and day offset). `opa/lifecycle.rego` merges them for a person (`portal/lifecycle/joiner_plan`, `leaver_plan`). The request form previews the plan; `GET /bff/journey-plan?kind=joiner|leaver` serves it.
+- **Joiner.** Only someone the register lists as `joining` can raise one (OPA). The form takes start date, job title, work location and laptop. On final approval request-service raises one child request per plan item (`parentRequestId`), already approved by the journey, and provisioning books the onboarding KTs (trainer `manager` means the joiner's L1; due date = start date + day). Group memberships whose group needs KTs wait (`FAILED`, "Waiting for knowledge transfers") and are granted automatically once the KTs are marked complete.
+- **Leaver.** On approval provisioning books handover KTs from the leaver to their backup owner (due = last working day + offset). When access ends, the leaver's other access is revoked, requests still waiting for approval are cancelled (`closedByRequestId`), and their open KTs are cancelled.
+- **Seeing what happened.** The request details page of a journey shows its steps, the requests it raised or closed, and its KTs. The trainer, the attendee's L1/L2, the People team or a super admin can mark a KT complete with evidence (`POST /bff/requests/{id}/kts`, OPA `complete_kt`); the attendee cannot. The People journeys page (`GET /requests?scope=lifecycle`) lists every journey for the People team and super admins, and the team's journeys for managers.
+- **Settings.** `PORTAL_TIME_ZONE` (request-service, default `Europe/London`) decides when a last working day ends. `DEMO_DATA_ENABLED` (provisioning-service, default `true` in Compose) seeds the demo directory.
+
+Demo people to try: `ishaan` and `tara` are new joiners (Product and Finance), `kavya` is in the People team, `neha`/`vikram` approve Finance, `sanjay`/`amit` Cloud, `rahul`/`amit` Infrastructure.
+
 ## APIs
 
 All paths are under `/api/v1` on the BFF.
 
 | Area | Calls |
 | --- | --- |
-| Me (BFF) | `GET /me`: id plus the OPA profile (role, teams, L1/L2 approvers, menus, away, billing) |
-| Aggregates (BFF) | `GET /bff/catalogues` (catalogues with their cards), `GET /bff/dashboard` (catalogues, my requests, my approvals, my notifications, generation time), `GET /bff/catalogues/{id}/details` (service details, team and roles, integration references, billing if OPA allows), `GET /bff/requests/{id}` (request, audit activity, provisioning jobs, catalogue, requester teams), `GET /bff/audit` (everything for super admins, otherwise only entries about you), `GET /bff/opa` (OPA data, needs the `opa` menu), `PUT /bff/availability/{user}` (`{"away": true}`; approvers for themselves, super admins for any approver; reroutes pending steps) |
+| Me (BFF) | `GET /me`: id plus the OPA profile (role, teams, L1/L2 approvers, menus, away, billing, person, employment, lastWorkingDay); `GET /people`: the people register with joiner and leaver status |
+| Aggregates (BFF) | `GET /bff/catalogues` (catalogues with their cards), `GET /bff/dashboard` (catalogues, my requests, my approvals, my notifications, generation time), `GET /bff/catalogues/{id}/details` (service details, team and roles, integration references, billing if OPA allows), `GET /bff/requests/{id}` (request, audit activity, provisioning jobs, catalogue, requester teams, `canRevoke`, and for journeys `journey` with the requests raised or closed and the KTs), `POST /bff/requests/{id}/revoke` (leaver journeys, OPA `revoke`), `POST /bff/requests/{id}/kts` (`{"kt", "completed", "evidence"}`), `GET /bff/journey-plan?kind=`, `GET /bff/audit` (everything for super admins, otherwise only entries about you), `GET /bff/opa` (OPA data, needs the `opa` menu), `PUT /bff/availability/{user}` (`{"away": true}`; approvers for themselves, super admins for any approver; reroutes pending steps) |
 | Catalogue | `GET /catalogues`, `GET /catalogues/{id}`, `GET /catalogues/{id}/capabilities/{capId}`, `GET /catalogues/{id}/service-details`, `GET /catalogues/{id}/billing`, `POST /catalogues`, `POST /catalogues/{id}/capabilities`, `PUT /catalogues/{id}/tools`, `PUT /catalogues/{id}/integrations` |
-| Requests | `POST /requests`, `GET /requests?scope=mine\|approvals\|decided\|involved\|all`, `GET /requests/{id}`, `GET /requests/{id}/activity`, `POST /requests/{id}/decision`, `POST /requests/{id}/delegate`, `POST /requests/{id}/cancel` |
-| Provisioning | `GET /provisioning/jobs?requestId=`, `POST /provisioning/jobs/{id}/retry`, `POST /provisioning/revocations` |
+| Requests | `POST /requests`, `GET /requests?scope=mine\|approvals\|decided\|involved\|lifecycle\|all`, `GET /requests/{id}/journey`, `GET /requests/{id}`, `GET /requests/{id}/activity`, `POST /requests/{id}/decision`, `POST /requests/{id}/delegate`, `POST /requests/{id}/cancel` |
+| Provisioning | `GET /provisioning/jobs?requestId=`, `POST /provisioning/jobs/{id}/retry`; super admins only: `POST /provisioning/revocations`, `GET`/`PUT /provisioning/journeys/{requestId}/kts` (everyone else goes through the BFF) |
 | Audit (super admins only) | `GET /audit`, `GET /audit/verify`, `GET /audit/export`, `GET /analytics/summary`. Other users use `GET /bff/audit` |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read` |
+| People | `GET /people/records`, `POST /people/joiners`, `PUT /people/joiners/{id}`, `POST /people/joiners/{id}/withdraw` (People team and super admins); `GET /bff/teams` (team names and approvers, for pickers) |
 
 Errors always look like `{ "code": "...", "message": "..." }`. A policy refusal is `403` with the reasons from OPA.
 If OPA cannot be reached the answer is `503`. The services never fall back to "allow".
@@ -282,7 +299,9 @@ Read this before going live.
 - **External connectors are not configured.** GitHub, Atlassian and cloud operations still use sample connectors. AD group operations update the local PostgreSQL inventory only; they do not call Active Directory, Intune, the workbook or PeopleHub. Replace the local directory adapter with a configured provider before using it for real access.
 - **Kafka is a single local broker with no auth.** In production use a managed cluster with TLS/SASL (`spring.kafka.*` settings), set `portal.kafka.replication-factor` to 3, and watch the `.DLT` topics.
 - **Events are sent after commit, not through an outbox.** If the broker is down at that moment an audit entry or notification is lost (logged as a warning). The provisioning hand-over is re-sent until it gets a result, so it is not lost.
-- **A revocation does not change the request status.** Provisioning publishes `REVOKED`, but requests have no revoked status yet; add one and handle it in `RequestService.onProvisioningCompleted`.
+- **No HR feed yet.** people-service has the import endpoint, but no job calls it: build the PeopleHub integration (or a scheduled export) before going live. Until then the People team registers joiners by hand. The onboarding and offboarding plans in `data.json` are sample data.
+- **OPA forgets pushed data on restart.** people-service publishes the register again within `PEOPLE_OPA_SYNC_MS` (30 s), and approved OPA changes are lost unless committed to `data.json`. For production serve OPA's data as a bundle so it loads on start. Laptops, mailboxes and building passes are sample catalogue items; their sample connector changes nothing outside the portal.
+- **Leavers.** Access ends at midnight after the last working day in `PORTAL_TIME_ZONE` (request-service, default `Europe/London`). Revoking a leaver journey, on that date or ad hoc by HR or the person's L1/L2, revokes every other active grant of theirs and removes all their directory memberships; each of those requests becomes `REVOKED`. Policy changes and groups they created are kept, and groups they own are reported in the audit log for a new owner to be chosen. With the sample connectors nothing outside the portal is changed.
 - **Services do not check `X-Internal-Token` themselves.** Only the BFF does. They rely on not being reachable from outside the private network.
 - **Notifications are stored, not emailed.** Add a sender in `NotificationEventListener`.
 - **Swagger and actuator are open in local mode.** Before production, set `SWAGGER_ENABLED=false`, keep the services' ports private, and scrape `/actuator/prometheus` from inside the network only.

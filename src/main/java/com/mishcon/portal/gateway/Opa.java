@@ -47,6 +47,11 @@ public class Opa {
                 .onErrorMap(WebClientException.class, Opa::unavailable);
     }
 
+    /** A joiner or leaver plan: {teams, access, kts}. {@code kind} is "joiner" or "leaver". */
+    public Mono<JsonNode> plan(String kind, String user) {
+        return query("portal/lifecycle/" + kind + "_plan", Map.of("user", user));
+    }
+
     private Mono<JsonNode> query(String path, Map<String, Object> input) {
         return http.post().uri("/v1/data/" + path).bodyValue(Map.of("input", input))
                 .retrieve().bodyToMono(JsonNode.class)

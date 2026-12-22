@@ -22,7 +22,7 @@ import reactor.core.publisher.Mono;
  *    shared X-Internal-Token. Without it the answer is 404, so browsers cannot reach those endpoints.
  * 2. UI calls: tell the services who is calling. With SSO on, X-User comes from the token and any
  *    X-User sent by the browser is thrown away. With SSO off the caller's own X-User is used.
- * 3. The raw audit, analytics and directory-management routes are restricted to super admins.
+ * 3. The raw audit, analytics, directory-management and revocation routes are restricted to super admins.
  *    Everyone else reads their own audit slice through /api/v1/bff/audit.
  */
 @Component
@@ -39,9 +39,15 @@ public class AccessFilter implements GlobalFilter, Ordered {
         this.opa = opa;
     }
 
+    /**
+     * Revocations are admin only here because the raw route has no rule of its own. Everyone else
+     * revokes through POST /api/v1/bff/requests/{id}/revoke, where OPA's "revoke" rule decides.
+     */
     static boolean isAdminOnly(String path) {
         return path.startsWith("/api/v1/audit") || path.startsWith("/api/v1/analytics")
-                || path.startsWith("/api/v1/provisioning/directory");
+                || path.startsWith("/api/v1/provisioning/directory")
+                || path.startsWith("/api/v1/provisioning/revocations")
+                || path.startsWith("/api/v1/provisioning/journeys");
     }
 
     static boolean isInternal(String path) {

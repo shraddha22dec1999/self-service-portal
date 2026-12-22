@@ -2,7 +2,7 @@
 # plus an optional SonarQube (profile "sonar"). Swagger UI: http://127.0.0.1:8090/swagger-ui.html
 # Each microservice is its own repository, checked out next to this one:
 #   ../portal-common  ../catalog-service  ../request-service  ../provisioning-service
-#   ../audit-service  ../notification-service
+#   ../audit-service  ../notification-service  ../people-service
 # Run the React UI from ../self-service-portal-ui. The BFF uses host port 8090.
 #
 # The UI calls only the BFF. Services read from each other through the BFF (BFF_URL; /internal
@@ -94,6 +94,37 @@ services:
       retries: 12
       start_period: 10s
 
+  # postgres/init-databases.sql runs only on an empty volume. This adds databases created since
+  # (people) to an existing volume, and does nothing when they exist.
+  postgres-databases:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER:-portal}
+      PGPASSWORD: ${DB_PASSWORD:-portal}
+      PGDATABASE: portal
+    command: ["sh", "-c", "psql -v ON_ERROR_STOP=1 -tc \"SELECT 1 FROM pg_database WHERE datname = 'people'\" | grep -q 1 || psql -v ON_ERROR_STOP=1 -c 'CREATE DATABASE people'"]
+    restart: "no"
+
+  # The people register: joiners HR registers, and later the HR system's feed. Publishes the
+  # register to OPA (data.people) after every change and every PEOPLE_OPA_SYNC_MS.
+  people-service:
+    <<: *service
+    build: { context: ../people-service, additional_contexts: *common-context }
+    depends_on:
+      postgres-databases:
+        condition: service_completed_successfully
+      opa:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8086/actuator/health/readiness"]
+
   catalog-service:
     <<: *service
     build: { context: ../catalog-service, additional_contexts: *common-context }
@@ -118,6 +149,9 @@ services:
   provisioning-service:
     <<: *service
     build: { context: ../provisioning-service, additional_contexts: *common-context }
+    environment:
+      <<: *env
+      DEMO_DATA_ENABLED: "${DEMO_DATA_ENABLED:-true}"
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8083/actuator/health/readiness"]
@@ -153,6 +187,7 @@ services:
       PROVISIONING_URL: http://provisioning-service:8083
       AUDIT_URL: http://audit-service:8084
       NOTIFICATION_URL: http://notification-service:8085
+      PEOPLE_URL: http://people-service:8086
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token}
       OPA_URL: http://opa:8181
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -172,6 +207,8 @@ services:
       audit-service:
         condition: service_healthy
       notification-service:
+        condition: service_healthy
+      people-service:
         condition: service_healthy
 
   # Code quality. Not started by default:  docker compose --profile sonar up -d sonarqube
