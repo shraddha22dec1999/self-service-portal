@@ -1,8 +1,8 @@
-# Local stack: OPA, Kafka, PostgreSQL, the BFF (this repository) and the five portal microservices,
+# Local stack: OPA, Kafka, PostgreSQL, the BFF (this repository) and the six portal microservices,
 # plus an optional SonarQube (profile "sonar"). Swagger UI: http://127.0.0.1:8090/swagger-ui.html
 # Each microservice is its own repository, checked out next to this one:
 #   ../portal-common  ../catalog-service  ../request-service  ../provisioning-service
-#   ../audit-service  ../notification-service
+#   ../audit-service  ../notification-service  ../people-service
 # Run the React UI from ../self-service-portal-ui. The BFF uses host port 8090.
 #
 # The UI calls only the BFF. Services read from each other through the BFF (BFF_URL; /internal
@@ -139,6 +139,16 @@ services:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8085/actuator/health/readiness"]
 
+  people-service:
+    <<: *service
+    build: { context: ../people-service, additional_contexts: *common-context }
+    environment:
+      <<: *env
+      DB_NAME: people
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8086/actuator/health/readiness"]
+
   bff:
     build: { context: . }
     restart: unless-stopped
@@ -153,6 +163,7 @@ services:
       PROVISIONING_URL: http://provisioning-service:8083
       AUDIT_URL: http://audit-service:8084
       NOTIFICATION_URL: http://notification-service:8085
+      PEOPLE_URL: http://people-service:8086
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token}
       OPA_URL: http://opa:8181
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -172,6 +183,8 @@ services:
       audit-service:
         condition: service_healthy
       notification-service:
+        condition: service_healthy
+      people-service:
         condition: service_healthy
 
   # Code quality. Not started by default:  docker compose --profile sonar up -d sonarqube

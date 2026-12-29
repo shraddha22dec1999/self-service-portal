@@ -93,6 +93,7 @@ class BffController {
                             String teamId = t.getT1().path(id).path("team").asText("");
                             JsonNode team = teamId.isEmpty() ? NullNode.getInstance() : t.getT2().path(teamId);
                             Set<String> away = strings(t.getT3().path("inactive"));
+                            Set<String> leavers = strings(t.getT3().path("leavers"));
 
                             Map<String, List<String>> roles = new LinkedHashMap<>();
                             addRole(roles, cat.path("creator").asText(""), "Catalogue owner");
@@ -105,6 +106,7 @@ class BffController {
                                 p.put("id", person);
                                 r.forEach(p.putArray("roles")::add);
                                 p.put("away", away.contains(person));
+                                p.put("left", leavers.contains(person));
                             });
 
                             if (team.isObject()) {
