@@ -56,6 +56,8 @@ services:
         value: https://portal-audit-7m17.onrender.com
       - key: NOTIFICATION_URL
         value: https://portal-notification.onrender.com
+      - key: PEOPLE_URL
+        value: https://portal-people.onrender.com
   - type: web
     name: portal-catalog
     runtime: docker
@@ -338,6 +340,62 @@ services:
         value: never
       - key: JAVA_TOOL_OPTIONS
         value: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:+UseSerialGC -XX:ActiveProcessorCount=1"
+
+  - type: web
+    name: portal-people
+    runtime: docker
+    repo: https://github.com/shraddha22dec1999/people-service
+    branch: main
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      - fromGroup: portal-service-access
+      - fromGroup: portal-opa-access
+      - key: PORTAL_SERVICE_ACCESS_REQUIRE_TOKEN
+        value: "true"
+      - key: DB_HOST
+        fromDatabase:
+          name: portal-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: portal-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: portal-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: portal-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: portal-db
+          property: password
+      - key: DB_SCHEMA
+        value: people
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "3"
+      - key: KAFKA_ENABLED
+        value: "false"
+      - key: KAFKA_LISTENER_ENABLED
+        value: "false"
+      - key: KAFKA_ADMIN_AUTO_CREATE
+        value: "false"
+      - key: SWAGGER_ENABLED
+        value: "true"
+      - key: MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS
+        value: never
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:+UseSerialGC -XX:ActiveProcessorCount=1"
+      - key: OPA_URL
+        value: https://portal-opa.onrender.com
+      - key: BFF_URL
+        value: https://portal-bff.onrender.com
 
   - type: web
     name: portal-opa

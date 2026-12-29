@@ -72,10 +72,26 @@ class MeController {
             o.put("title", p.path("title").asText(""));
             o.put("admin", admins.contains(id));
             o.put("left", leavers.contains(id));
+            ArrayNode personTeams = o.putArray("teamIds");
+            teams.fields().forEachRemaining(e -> {
+                for (String role : new String[] {"l1", "l2", "members"}) {
+                    if (contains(e.getValue().path(role), id)) {
+                        personTeams.add(e.getKey());
+                        break;
+                    }
+                }
+            });
         }
         ArrayNode teamList = out.putArray("teams");
         teams.fields().forEachRemaining(e -> teamList.addObject().put("id", e.getKey())
                 .put("name", e.getValue().path("name").asText(e.getKey())));
         return out;
+    }
+
+    private static boolean contains(JsonNode values, String expected) {
+        for (JsonNode value : values) {
+            if (expected.equals(value.asText())) return true;
+        }
+        return false;
     }
 }

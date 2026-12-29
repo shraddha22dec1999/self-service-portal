@@ -139,6 +139,17 @@ allow if {
 	input.user in data.platform.super_admins
 }
 
+# The people team and super admins manage the people register.
+allow if {
+	input.action == "manage_people"
+	input.user in data.platform.super_admins
+}
+
+allow if {
+	input.action == "manage_people"
+	input.user in data.teams.people.members
+}
+
 # Pages behind a menu, for example the OPA configuration page.
 allow if {
 	input.action == "menu"

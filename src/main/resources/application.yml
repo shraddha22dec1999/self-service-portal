@@ -49,6 +49,10 @@ spring:
           uri: ${portal.services.notification}
           predicates:
             - Path=/api/v1/notifications/**
+        - id: people
+          uri: ${portal.services.people}
+          predicates:
+            - Path=/api/v1/people/**
         # OpenAPI documents of the services, for the Swagger UI at /swagger-ui.html.
         - id: docs-catalog
           uri: ${portal.services.catalog}
@@ -80,6 +84,12 @@ spring:
             - Path=/docs/notification-service
           filters:
             - SetPath=/v3/api-docs
+        - id: docs-people
+          uri: ${portal.services.people}
+          predicates:
+            - Path=/docs/people-service
+          filters:
+            - SetPath=/v3/api-docs
 
 portal:
   # The BFF asks OPA for profiles (role, menus), availability and admin checks.
@@ -91,6 +101,7 @@ portal:
     provisioning: ${PROVISIONING_URL:http://localhost:8083}
     audit: ${AUDIT_URL:http://localhost:8084}
     notification: ${NOTIFICATION_URL:http://localhost:8085}
+    people: ${PEOPLE_URL:http://localhost:8086}
   # Shared secret the services send on /internal calls. Must match INTERNAL_TOKEN on every service.
   internal-token: ${INTERNAL_TOKEN:local-dev-internal-token}
   kafka:
@@ -144,6 +155,8 @@ springdoc:
         url: /docs/audit-service
       - name: notification-service
         url: /docs/notification-service
+      - name: people-service
+        url: /docs/people-service
 ---
 spring:
   config:

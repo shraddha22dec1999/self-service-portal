@@ -15,6 +15,7 @@ Each microservice is its own repository, checked out next to this one:
 | `../provisioning-service` | 8083 | Gives and removes access through connectors, expiry job, publishes approved OPA changes |
 | `../audit-service` | 8084 | Append-only hash-chained log, verify, CSV export, counts |
 | `../notification-service` | 8085 | Stores notifications per person |
+| `../people-service` | 8086 | HR and joiner register, publishes team membership to OPA |
 | `../portal-common` | library | Error format, OPA client, BFF client, Kafka event contract and publisher. Installed into Maven, used by every service |
 | `../self-service-portal-ui` | 5174 | React UI, one module per microservice |
 | `opa` (in this repo) | 8181 | Policies in `opa/` (`approval.rego`, `hierarchy.rego`, `profile.rego`, `data.json`) |
@@ -24,13 +25,14 @@ Java 21, Spring Boot 3.3, Spring Cloud Gateway, Spring for Apache Kafka, Kafka 3
 OPA 1.22.4.
 
 ```
-Browser ──> BFF ──> catalog / request / provisioning / audit / notification
+Browser ──> BFF ──> catalog / request / provisioning / audit / notification / people
              ▲                     │
              └─── /internal ───────┘   service-to-service reads go back through the BFF
                                        (request -> catalog, request -> audit activity)
 
 Kafka (events, JSON, at least once; consumers drop duplicates by eventId):
   portal.audit                    every service + BFF  ──> audit-service
+  portal.audit                    people-service       ──> audit-service
   portal.notifications            request, provisioning ──> notification-service
   portal.provisioning.requested   request-service      ──> provisioning-service
   portal.provisioning.completed   provisioning-service ──> request-service (PROVISIONING -> ACTIVE / FAILED)
@@ -124,7 +126,7 @@ You need Docker and every repository checked out side by side:
 Downloads/
   self-service-portal/      <- this repository (BFF)
   portal-common/
-  catalog-service/  request-service/  provisioning-service/  audit-service/  notification-service/
+  catalog-service/  request-service/  provisioning-service/  audit-service/  notification-service/  people-service/
   self-service-portal-ui/
 ```
 
@@ -152,13 +154,13 @@ local demo seeds. Existing database records are never replaced by the seeders.
 
 ### Render free demo (reduced functionality)
 
-`render.yaml` defines the UI, BFF, five Java services, an authenticated OPA proxy and one free
+`render.yaml` defines the UI, BFF, six Java services, an authenticated OPA proxy and one free
 PostgreSQL database on Render. It uses the `main` branch in each repository.
 All public UI and API routes are protected by generated HTTP Basic credentials or a generated
 service token; the sample `X-User` picker is still only a demo identity, not SSO.
 
-Render's free plan allows one database, so the five services share it, each in its own schema
-(`DB_SCHEMA`: catalog, requests, provisioning, audit, notification). Render deletes free databases
+Render's free plan allows one database, so the six services share it, each in its own schema
+(`DB_SCHEMA`: catalog, requests, provisioning, audit, notification, people). Render deletes free databases
 30 days after they are created unless they are upgraded; after that the services cannot start until
 a new database is attached.
 

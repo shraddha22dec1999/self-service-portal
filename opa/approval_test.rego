@@ -4,6 +4,20 @@ import data.portal.approval
 import data.portal.hierarchy
 import rego.v1
 
+# ---- People register ---------------------------------------------------------
+
+test_people_team_can_manage_people_register if {
+	approval.permitted with input as {"action": "manage_people", "user": "hr"}
+}
+
+test_super_admin_can_manage_people_register if {
+	approval.permitted with input as {"action": "manage_people", "user": "super_admin_1"}
+}
+
+test_other_employee_cannot_manage_people_register if {
+	not approval.permitted with input as {"action": "manage_people", "user": "shraddha"}
+}
+
 # ---- L1 and L2 come from the registered team --------------------------------
 
 test_l1_l2_for_app_engg_members if {
