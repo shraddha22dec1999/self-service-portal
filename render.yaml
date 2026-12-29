@@ -348,7 +348,7 @@ services:
     branch: main
     region: singapore
     plan: free
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./Dockerfile.render
     dockerContext: .
     healthCheckPath: /actuator/health/readiness
     envVars:
